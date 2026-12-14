@@ -1,6 +1,6 @@
 # Парк — тихий браузер для СНГ
 
-[![Release](https://img.shields.io/github/v/release/OWNER/REPO?label=release&color=5B8C5A)](https://github.com/OWNER/REPO/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/kizilananasovich/park-browser?label=release&color=5B8C5A)](https://github.com/kizilananasovich/park-browser/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **Версия: Альфа 0.0.1**
 
@@ -74,7 +74,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 Первый публичный снимок: Windows + Android, вкладки, медиа-статус, счётчик cookies, блокировщик, Машина времени, VT-щит. Это альфа - возможны шероховатости в оконном хроме и на редких SPA. Android подписан debug-ключом, для установки может потребоваться разрешение на установку из неизвестных источников.
 
-Скачать: [Releases](https://github.com/OWNER/REPO/releases/tag/v0.0.1-alpha)
+Скачать: [Releases](https://github.com/kizilananasovich/park-browser/releases/tag/v0.0.1-alpha)
 
 ## Дальше по роадмапу
 
