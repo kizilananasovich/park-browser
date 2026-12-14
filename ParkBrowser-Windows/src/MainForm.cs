@@ -857,15 +857,34 @@ public partial class MainForm : Form
         LayoutViews();
     }
 
+    private static string? ReadEmbeddedUiHtml()
+    {
+        try {
+            using var ms = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("ui.html");
+            if (ms == null) return null;
+            using var sr = new StreamReader(ms, Encoding.UTF8);
+            return sr.ReadToEnd();
+        } catch { return null; }
+    }
+
     private void ShowUi()
     {
         if (_hostCore == null) return;
-        var uiPath = Path.Combine(AppContext.BaseDirectory, "ui.html");
+        // Canonical path: ui.html is embedded in the exe, so a single file runs anywhere.
+        // A ui.html sitting next to the exe (dev iteration) still wins when present.
         try {
+            var uiPath = Path.Combine(AppContext.BaseDirectory, "ui.html");
             if (File.Exists(uiPath)) { _host.Source = new Uri(uiPath); return; }
         } catch { }
-        try { _host.NavigateToString(File.ReadAllText(uiPath, Encoding.UTF8)); }
-        catch { _host.NavigateToString("<html><body>ui.html не найден рядом с ParkBrowser.exe</body></html>"); }
+        try {
+            var html = ReadEmbeddedUiHtml();
+            if (!string.IsNullOrEmpty(html)) { _host.NavigateToString(html); return; }
+        } catch { }
+        try {
+            var uiPath = Path.Combine(AppContext.BaseDirectory, "ui.html");
+            _host.NavigateToString(File.ReadAllText(uiPath, Encoding.UTF8));
+        }
+        catch { _host.NavigateToString("<html><body>Не удалось загрузить интерфейс Парка.</body></html>"); }
     }
 
     private void UiJs(string js) { if (_hostCore != null) { try { _ = _hostCore.ExecuteScriptAsync(js); } catch { } } }

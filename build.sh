@@ -15,12 +15,10 @@ build_windows() {
   rm -rf ParkBrowser-Windows/dist-final
   dotnet publish ParkBrowser-Windows/src/ParkBrowserWin.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ParkBrowser-Windows/dist-final
   cp ParkBrowser-Windows/dist-final/ParkBrowser.exe "$OUT/ParkBrowser.exe"
-  cp ParkBrowser-Windows/src/ui.html "$OUT/ui.html"
   cp ParkBrowser-Windows/src/ParkBrowser.ico "$OUT/ParkBrowser.ico" 2>/dev/null || true
   mkdir -p ParkBrowser-Windows/release
   cp ParkBrowser-Windows/dist-final/ParkBrowser.exe ParkBrowser-Windows/release/ParkBrowser.exe
-  cp ParkBrowser-Windows/src/ui.html ParkBrowser-Windows/release/ui.html
-  echo "Windows -> $OUT/ParkBrowser.exe (+ ui.html)"
+  echo "Windows -> $OUT/ParkBrowser.exe (embedded ui.html + icon)"
 }
 
 build_android() {

@@ -20,7 +20,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="app.manifest" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="ui.html" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Embedded into the exe: the app runs from a single file, no ui.html download needed. -->
+    <EmbeddedResource Include="ui.html" LogicalName="ui.html" />
     <EmbeddedResource Include="ParkBrowser.ico" LogicalName="ParkBrowser.ico" />
   </ItemGroup>
 </Project>

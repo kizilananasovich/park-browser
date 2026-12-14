@@ -8,7 +8,7 @@
 
 | Версия | Папка | Файл | Стек |
 |---|---|---|---|
-| Windows | `ParkBrowser-Windows/` | `ParkBrowser.exe` + `ui.html` рядом | C# / .NET 10 + WebView2, HTML-хром, по одному WebView2 на вкладку |
+| Windows | `ParkBrowser-Windows/` | `ParkBrowser.exe` (один файл, интерфейс и иконка внутри) | C# / .NET 10 + WebView2, HTML-хром, по одному WebView2 на вкладку |
 | Android | `ParkBrowser-Android/` | `ParkBrowser.apk` (debug-подпись) | Java + системный WebView |
 
 Скачать готовую сборку: [Releases](https://github.com/kizilananasovich/park-browser/releases/tag/v0.0.1-alpha)
@@ -59,7 +59,7 @@ PowerShell-вариант: `./build.ps1` с параметром `-Target window
 
 ### Windows вручную
 
-Нужны .NET 10 SDK и WebView2 Runtime (в Windows 11 он предустановлен). Публикация одной командой dotnet publish с параметрами self-contained иPublishSingleFile, выход в dist-final. Рядом с exe должен лежать ui.html из src.
+Нужны .NET 10 SDK и WebView2 Runtime (в Windows 11 он предустановлен). Публикация одной командой dotnet publish с параметрами self-contained и PublishSingleFile, выход в dist-final. Exe самодостаточен: ui.html и иконка вшиты ресурсами. Файл ui.html рядом (для разработки) при наличии перекрывает встроенный.
 
 ### Android вручную
 

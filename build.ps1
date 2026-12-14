@@ -15,12 +15,10 @@ function Build-Windows {
   dotnet publish ParkBrowser-Windows/src/ParkBrowserWin.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ParkBrowser-Windows/dist-final
   if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed: $LASTEXITCODE" }
   Copy-Item ParkBrowser-Windows/dist-final/ParkBrowser.exe "$Out/ParkBrowser.exe" -Force
-  Copy-Item ParkBrowser-Windows/src/ui.html "$Out/ui.html" -Force
-  if (Test-Path ParkBrowser-Windows/src/ParkBrowser.ico) { Copy-Item ParkBrowser-Windows/src/ParkBrowser.ico "$Out/ParkBrowser.ico" -Force }
+    if (Test-Path ParkBrowser-Windows/src/ParkBrowser.ico) { Copy-Item ParkBrowser-Windows/src/ParkBrowser.ico "$Out/ParkBrowser.ico" -Force }
   New-Item -ItemType Directory -Force -Path ParkBrowser-Windows/release | Out-Null
   Copy-Item ParkBrowser-Windows/dist-final/ParkBrowser.exe ParkBrowser-Windows/release/ParkBrowser.exe -Force
-  Copy-Item ParkBrowser-Windows/src/ui.html ParkBrowser-Windows/release/ui.html -Force
-  Write-Host "Windows -> $Out/ParkBrowser.exe (+ ui.html)"
+    Write-Host "Windows -> $Out/ParkBrowser.exe (embedded ui.html + icon)"
 }
 
 function Build-Android {
