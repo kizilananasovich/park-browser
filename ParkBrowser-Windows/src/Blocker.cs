@@ -72,6 +72,11 @@ body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;color:var(--ink);
 .wordmark{display:inline-block;width:.72em;height:.72em;border-radius:.2em;background:#23402E;overflow:hidden;vertical-align:-.08em;margin-right:.06em;flex:0 0 auto}
 .wordmark svg{display:block;width:100%;height:100%}
 h1{font-weight:300;font-size:60px;line-height:1;margin:6px 0 8px;letter-spacing:-.02em;color:var(--pine)}
+.notifcount{display:none;align-items:center;gap:4px;margin-left:10px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--pine);font-size:13px;font-weight:700;cursor:pointer;vertical-align:middle}
+.notifcount.show{display:inline-flex}
+.notifcount:hover{border-color:#5B8C5A}
+.notifcount .nc-n{background:#7FB069;color:#16251A;border-radius:999px;padding:1px 7px;font-size:12px;line-height:1.4}
+html.dark .notifcount{color:var(--ink)}
 p.sub{color:var(--mut);font-size:17px;margin:0 0 4px;max-width:56ch;line-height:1.5}
 .label{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin:32px 0 10px}
 .grid{display:flex;flex-wrap:wrap;gap:8px}
@@ -91,7 +96,7 @@ h2{font-size:17px;margin:34px 0 12px;font-weight:600;color:var(--pine)}
 __DARK__
 </style></head><body>
 <div class='wrap'>
-<h1><svg class='wordmark' viewBox='0 0 26 26' preserveAspectRatio='none' aria-hidden='true'><path d='M7.2 26.8V5.4h11.6V26.8' fill='none' stroke='#F7F9F1' stroke-width='2.0'/></svg>арк</h1><p class='sub'>Прогулки по вебу без шума</p>
+<h1><svg class='wordmark' viewBox='0 0 26 26' preserveAspectRatio='none' aria-hidden='true'><path d='M7.2 26.8V5.4h11.6V26.8' fill='none' stroke='#F7F9F1' stroke-width='2.0'/></svg>арк<button type='button' class='notifcount' id='notifCount' title='Уведомления Парка'><span aria-hidden='true'>🔔</span><span class='nc-n' id='notifCountN'>0</span></button></h1><p class='sub'>Прогулки по вебу без шума</p>
 <div class='label'>Частые тропы</div>
 <div class='grid'>__FREQ__
 </div>
@@ -112,7 +117,7 @@ __BMS_BLOCK__
 <g fill='#23402E' opacity='.9'><path d='M150,178 l14,-44 14,44 z'/><path d='M196,184 l11,-34 11,34 z'/><path d='M1220,166 l15,-48 15,48 z'/></g>
 </svg>
 </div>
-<script>window.parkSetDark=function(d){try{document.documentElement.classList.toggle('dark',!!d);}catch(e){}};</script>
+<script>window.parkSetDark=function(d){try{document.documentElement.classList.toggle('dark',!!d);}catch(e){}};function parkNotifGo(){try{window.chrome.webview.postMessage(JSON.stringify({cmd:'park-notif-open'}));}catch(e){}}function parkBindNotifCount(){try{var _nc=document.getElementById('notifCount');if(_nc){_nc.onclick=parkNotifGo;_nc.addEventListener('click',parkNotifGo);}}catch(e){}}parkBindNotifCount();try{document.addEventListener('DOMContentLoaded',parkBindNotifCount);}catch(e){}function parkSetNotifCount(n){try{var b=document.getElementById('notifCount'),s=document.getElementById('notifCountN');if(!b||!s)return;var c=Math.max(0,parseInt(n,10)||0);s.textContent=String(c);b.classList.toggle('show',c>0);b.title=c>0?('Уведомления Парка: '+c):'Уведомления Парка';}catch(e){}}window.parkSetNotifCount=parkSetNotifCount;</script>
 </body></html>
 """;
         var bmsBlock = string.IsNullOrWhiteSpace(bms) ? "" : "<div class='label'>Закладки</div><div class='grid'>" + bms + "</div>";

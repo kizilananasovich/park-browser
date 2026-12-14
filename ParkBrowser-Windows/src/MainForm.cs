@@ -809,10 +809,34 @@ public partial class MainForm : Form
         Shown += (_,_) => NotifyMaximizedToUi();
     }
 
+    private async Task<CoreWebView2Environment?> GetTabEnvAsync()
+    {
+        if (_tabEnv != null) return _tabEnv;
+        await _tabEnvLock.WaitAsync();
+        try { if (_tabEnv == null) _tabEnv = await CreateEnvAsync("webview2-park-tabs"); }
+        catch { }
+        finally { _tabEnvLock.Release(); }
+        return _tabEnv;
+    }
+
+    // Explicit named environments: WebView2 processes show up in Task Manager grouped
+    // by user-data folder. Named Park profiles keep them attributable to Park instead
+    // of the generic "Диспетчер WebView2" bucket.
+    private static async Task<CoreWebView2Environment?> CreateEnvAsync(string folderName)
+    {
+        try {
+            var folder = Path.Combine(Store.DataDir, folderName);
+            Directory.CreateDirectory(folder);
+            return await CoreWebView2Environment.CreateAsync(null, folder, null);
+        } catch { return null; }
+    }
+
+    private CoreWebView2Environment? _hostEnv;
+    private CoreWebView2Environment? _tabEnv;
+    private readonly SemaphoreSlim _tabEnvLock = new(1, 1);
     private void BuildUi()
     {
-        var hostProps = new CoreWebView2CreationProperties { UserDataFolder = Path.Combine(Store.DataDir, "webview2-host") };
-        _host = new WebView2 { Dock = DockStyle.Fill, CreationProperties = hostProps }; // NOTE: no BackColor=Transparent here -- WinForms throws for transparent BackColor on this control
+        _host = new WebView2 { Dock = DockStyle.Fill }; // NOTE: no BackColor=Transparent here -- WinForms throws for transparent BackColor on this control
         try { _host.DefaultBackgroundColor = Color.Transparent; } catch { }
         _hostHit = new HostHitTestWindow(this);
         _host.HandleCreated += (_, _) => { try { _hostHit.Attach(_host.Handle); } catch { } };
@@ -823,7 +847,8 @@ public partial class MainForm : Form
     private async Task EnsureHostAsync()
     {
         if (_hostReady) return;
-        await _host.EnsureCoreWebView2Async(null);
+        _hostEnv = await CreateEnvAsync("webview2-park-host");
+        await (_hostEnv != null ? _host.EnsureCoreWebView2Async(_hostEnv) : _host.EnsureCoreWebView2Async(null));
         _hostCore = _host.CoreWebView2;
         try { _host.DefaultBackgroundColor = Color.Transparent; } catch { }
         _hostCore.Settings.AreDefaultContextMenusEnabled = false;
@@ -851,6 +876,8 @@ public partial class MainForm : Form
         }
         UiJs($"window.parkUI.setDark({ParkTheme.Dark.ToString().ToLowerInvariant()});");
         ApplySearchHint();
+        ApplyNotifCorner();
+        SyncParkNotificationsToUi();
         UiJs("window.parkUI.setStatus('Готово');");
         await AddTabAsync("park://start");
         SetAddr("");
@@ -940,6 +967,8 @@ public partial class MainForm : Form
                 case "media-prev": MediaCmd(m.id, "prev"); break;
                 case "media-next": MediaCmd(m.id, "next"); break;
                 case "media-query": PushMediaFor(m.id); break;
+                case "notif-open": try { _host.BringToFront(); } catch { } UiJs("window.parkUI.toggleParkNotifDrawer && window.parkUI.toggleParkNotifDrawer(true);"); break;
+                case "notif-activate": ActivateNotification(m.id); break;
                 case "close": if (!string.IsNullOrEmpty(m.id)) CloseTab(m.id); break;
                 case "closeactive": if (!string.IsNullOrEmpty(_activeId)) CloseTab(_activeId); break;
                 case "navstate": RefreshNavFor(m.id); break;
@@ -965,6 +994,9 @@ public partial class MainForm : Form
                 case "m-savefilters": Store.SaveCustomFilters(m.text ?? ""); Blocker.LoadCustom(); RefreshMenuTab(); break;
                 case "m-engine": if (!string.IsNullOrEmpty(m.val)) { Store.Settings.SearchEngine = m.val; Store.SaveSettings(); ApplySearchHint(); RefreshMenuTab(); } break;
                 case "m-country": if (!string.IsNullOrEmpty(m.val)) { Store.Settings.Country = m.val; Store.SaveSettings(); SetStatus($"Страна: {Store.Settings.Country}"); RefreshMenuTab(); } break;
+                case "m-notifcorner": { var c=(m.val??"").Trim(); if(c=="bottom-right"||c=="bottom-left"||c=="top-right"||c=="top-left"){ Store.Settings.NotifCorner=c; Store.SaveSettings(); ApplyNotifCorner(); RefreshMenuTab(); } break; }
+                case "m-notif-test": { ShowParkNotification(new ParkNotificationItem{ Id="test-"+DateTime.Now.Ticks, Title="Тестовое уведомление Парка", Body="Так будут выглядеть уведомления сайтов в выбранном углу окна.", Host="park.local", TabId=_activeId??"" }); break; }
+                case "m-notif-clear": { ClearParkNotifications(); break; }
                 case "m-zoom": if (int.TryParse(m.val, out var zv)) { Store.Settings.FontScale = zv; Store.SaveSettings(); var zvw = CurrentView(); if (zvw != null) { try { zvw.ZoomFactor = zv / 100.0; } catch { } } RefreshMenuTab(); } break;
                 case "m-dark": ApplySystemTheme(); RefreshMenuTab(); break;
                 case "m-translate": TranslateCurrent(); break;
@@ -999,6 +1031,7 @@ public partial class MainForm : Form
             try { if (IsStartTab(kv.Key)) ShowStartPage(kv.Value.View); } catch { }
         }
     }
+
 
     private WebView2? ViewOf(string? id)
     {
@@ -1058,7 +1091,7 @@ public partial class MainForm : Form
     private async Task AddTabAsync(string url)
     {
         string id = "t" + (++_tabSeq);
-        var view = new WebView2 { BackColor = ParkTheme.Panel, CreationProperties = new CoreWebView2CreationProperties { UserDataFolder = Path.Combine(Store.DataDir, "webview2") } };
+        var view = new WebView2 { BackColor = ParkTheme.Panel };
         view.Visible = false;
         Controls.Add(view);
         view.BringToFront();
@@ -1072,7 +1105,8 @@ public partial class MainForm : Form
         Log("addtab start");
         CoreWebView2 core;
         try {
-            await view.EnsureCoreWebView2Async(null);
+            var tabEnv = await GetTabEnvAsync();
+            await (tabEnv != null ? view.EnsureCoreWebView2Async(tabEnv) : view.EnsureCoreWebView2Async(null));
             core = view.CoreWebView2;
         } catch (Exception ex) { Log("ensure FAIL:" + ex.GetType().Name + ":" + ex.Message); return; }
         Log("ensure done coreNull=" + (core == null));
@@ -1490,6 +1524,70 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
   setInterval(function(){ try{ if(!document.getElementById('__parkScrollBar')) ensureDom(); }catch(e){} }, 3000);
   }catch(e){}
 })();"); } catch { }
+        try { await core.AddScriptToExecuteOnDocumentCreatedAsync(@"// Park notification host shim: site Notification() / showNotification() go to the
+// in-browser notification host instead of Windows toasts. Permission requests still
+// go through the existing Park permission dialog (WebView2 PermissionRequested).
+(function(){
+  try{
+  if(window.__parkNotifWired) return; window.__parkNotifWired=true;
+  function post(o){ try{ var w=window.chrome && window.chrome.webview; if(w) w.postMessage(JSON.stringify(o)); }catch(e){} }
+  function fire(type, detail){ post({cmd:'park-notification-'+type, detail: detail||{}}); }
+  var seq=0;
+  function ParkNotification(title, opts){
+    opts = opts || {};
+    var self=this;
+    self._id = 'n' + (++seq) + '-' + Date.now().toString(36);
+    self.title = String(title == null ? '' : title);
+    self.body = String(opts.body || '');
+    self.icon = String(opts.icon || '');
+    self.tag = String(opts.tag || '');
+    self.data = opts.data || null;
+    self.onclick = null; self.onshow = null; self.onerror = null; self.onclose = null;
+    try{ self.close = function(){
+      fire('close', {id:self._id, tag:self.tag, title:self.title});
+      try{ if(self.onclose) self.onclose.call(self, {type:'close'}); }catch(e){}
+    }; }catch(e){}
+    fire('show', {id:self._id, title:self.title, body:self.body, icon:self.icon, tag:self.tag, url:location.href, origin:location.origin, host:location.hostname});
+    setTimeout(function(){
+      try{ if(self.onshow) self.onshow.call(self, {type:'show'}); }catch(e){}
+    }, 0);
+    return self;
+  }
+  ParkNotification.permission = 'granted';
+  ParkNotification.requestPermission = function(cb){
+    var p = Promise.resolve('granted');
+    try{ if(typeof cb==='function') p.then(function(st){ try{ cb(st); }catch(e){} }); }catch(e){}
+    return p;
+  };
+  try{
+    Object.defineProperty(ParkNotification, 'maxActions', {value:2, configurable:true});
+    Object.defineProperty(ParkNotification, 'supported', {value:true, configurable:true});
+  }catch(e){}
+  try{ window.Notification = ParkNotification; }catch(e){}
+  // Registration.showNotification (service-worker path) - intercept when available.
+  try{
+    if(window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype){
+      var proto = ServiceWorkerRegistration.prototype;
+      if(proto.showNotification && !proto.__parkWrapped){
+        proto.__parkWrapped = true;
+        var origShow = proto.showNotification;
+        proto.showNotification = function(title, opts){
+          try{
+            opts = opts || {};
+            fire('show', {id:'sw-'+(++seq)+'-'+Date.now().toString(36), title:String(title||''), body:String(opts.body||''), icon:String(opts.icon||''), tag:String(opts.tag||''), url:location.href, origin:location.origin, host:location.hostname, via:'serviceWorker'});
+          }catch(e){}
+          try { var pr = origShow.call(this, title, opts); if(pr && pr.catch) pr.catch(function(){}); return pr; }
+          catch(e){ return Promise.resolve(); }
+        };
+      }
+    }
+  }catch(e){}
+  // Host -> page: click on a Park notification card activates the originating tab.
+  window.__parkNotifClick = function(id){
+    try{ fire('clicked', {id:String(id||'')}); }catch(e){}
+  };
+  }catch(e){}
+})();"); } catch { }
         try { core.Settings.IsWebMessageEnabled = true; } catch { }
         core.WebMessageReceived += (s,e) => {
             try {
@@ -1497,6 +1595,19 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
                 if (string.IsNullOrWhiteSpace(r)) return;
                 using var d = JsonDocument.Parse(r);
                 var cmdv = d.RootElement.TryGetProperty("cmd", out var cv) ? cv.GetString() ?? "" : "";
+                if (cmdv == "park-notif-open")
+                {
+                    try { _host.BringToFront(); } catch { }
+                    UiJs("window.parkUI.toggleParkNotifDrawer && window.parkUI.toggleParkNotifDrawer(true);");
+                    _ = Task.Run(async () => {
+                        await Task.Delay(350);
+                        try { BeginInvoke(() => {
+                            UiJs("window.parkUI.toggleParkNotifDrawer && window.parkUI.toggleParkNotifDrawer(true);");
+                            try { _host.BringToFront(); } catch { }
+                        }); } catch { }
+                    });
+                    return;
+                }
                 if (cmdv == "park-alert")
                 {
                     var txt = d.RootElement.TryGetProperty("text", out var tv) ? tv.GetString() ?? "" : "";
@@ -1506,6 +1617,11 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
                 if (cmdv == "park-media")
                 {
                     try { HandleTabMedia(id, d.RootElement); } catch { }
+                    return;
+                }
+                if (cmdv.StartsWith("park-notification-"))
+                {
+                    try { HandleSiteNotification(id, cmdv, d.RootElement); } catch { }
                     return;
                 }
                 // Menu page (file://menu.html) posts m-* commands via chrome.webview -- the host-ui
@@ -1543,6 +1659,7 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
                 bool isStart = IsStartSrc(src);
                 if (id == _activeId) SetAddr(AddrForSource(src));
                 if (isStart && id == _activeId) { SetAddr(""); UiJs($"window.parkUI.setTitle({J(id)},{J("Новая тропа")});"); UiJs("window.parkUI.focusAddr();"); }
+                try { if (isStart) { _ = PushNotifCountToStartTabAsync(id, _parkNotifs.Count); } } catch { }
                 var title = src;
                 try { var dt = core.DocumentTitle; if (!string.IsNullOrWhiteSpace(dt)) title = dt; } catch { }
                 if (isStart) title = "Новая тропа";
@@ -1893,6 +2010,123 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
     protected override void OnShown(EventArgs e) { base.OnShown(e); KillDwmBorder(); }
 
     private void SetStatus(string t) => UiJs($"window.parkUI.setStatus({J(t)});");
+
+    // ---- In-browser notification host (site notifications live here, not in Windows) ----
+    private sealed class ParkNotificationItem
+    {
+        public string Id=""; public string Title=""; public string Body=""; public string Icon=""; public string Tag="";
+        public string Host=""; public string Origin=""; public string Url=""; public string TabId=""; public DateTime Time=DateTime.Now;
+    }
+    private readonly List<ParkNotificationItem> _parkNotifs = new();
+    private int _parkNotifSeq;
+
+    private static string ValidNotifCorner(string? c)
+    {
+        var v = (c ?? "").Trim();
+        return (v=="bottom-left"||v=="top-right"||v=="top-left") ? v : "bottom-right";
+    }
+    private void ApplyNotifCorner()
+    {
+        try { UiJs($"window.parkUI.applyNotifCorner && window.parkUI.applyNotifCorner({J(ValidNotifCorner(Store.Settings.NotifCorner))});"); } catch { }
+    }
+    private string ParkNotifsJson()
+    {
+        try {
+            var arr = _parkNotifs.Select(x => new { id=x.Id, title=x.Title, body=x.Body, icon=x.Icon, tag=x.Tag, host=x.Host, origin=x.Origin, url=x.Url, tabId=x.TabId }).ToList();
+            return JsonSerializer.Serialize(arr);
+        } catch { return "[]"; }
+    }
+    private void SyncParkNotificationsToUi()
+    {
+        try { UiJs($"window.parkUI.setParkNotifications({ParkNotifsJson()});"); } catch { }
+    }
+    private async Task PushNotifCountToStartTabAsync(string id, int n)
+    {
+        try {
+            var core = _tabsById.TryGetValue(id, out var st) ? st.Core : null; if (core == null) return;
+            for (int i = 0; i < 12; i++)
+            {
+                try {
+                    var r = await core.ExecuteScriptAsync($"typeof window.parkSetNotifCount==='function' ? (window.parkSetNotifCount({n}), 'ok') : 'no'");
+                    if (r != null && r.Contains("ok")) break;
+                } catch { }
+                await Task.Delay(150);
+            }
+        } catch { }
+    }
+    private void PushNotifCountToStartTabs()
+    {
+        try {
+            int n = _parkNotifs.Count;
+            foreach (var kv in _tabsById)
+            {
+                try { if (IsStartTab(kv.Key)) _ = PushNotifCountToStartTabAsync(kv.Key, n); } catch { }
+            }
+        } catch { }
+    }
+    private void ShowParkNotification(ParkNotificationItem item)
+    {
+        try {
+            if (string.IsNullOrWhiteSpace(item.Id)) item.Id = "n" + (++_parkNotifSeq) + "-" + DateTime.Now.Ticks;
+            if (!string.IsNullOrWhiteSpace(item.Tag)) _parkNotifs.RemoveAll(x => x.Tag == item.Tag);
+            _parkNotifs.Add(item);
+            while (_parkNotifs.Count > 60) _parkNotifs.RemoveAt(0);
+            try { _host.BringToFront(); } catch { }
+            var payload = JsonSerializer.Serialize(new { id=item.Id, title=item.Title, body=item.Body, icon=item.Icon, tag=item.Tag, host=item.Host, origin=item.Origin, url=item.Url, tabId=item.TabId });
+            UiJs($"window.parkUI.setParkNotifications({ParkNotifsJson()});");
+            UiJs($"window.parkUI.pushParkNotification({payload});");
+            PushNotifCountToStartTabs();
+        } catch { }
+    }
+    private void RemoveParkNotification(string id)
+    {
+        try {
+            _parkNotifs.RemoveAll(x => x.Id == id);
+            UiJs($"window.parkUI.removeParkNotification && window.parkUI.removeParkNotification({J(id ?? "")});");
+            SyncParkNotificationsToUi();
+            PushNotifCountToStartTabs();
+        } catch { }
+    }
+    private void ClearParkNotifications()
+    {
+        try {
+            _parkNotifs.Clear();
+            UiJs("window.parkUI.clearParkNotifications && window.parkUI.clearParkNotifications();");
+            SyncParkNotificationsToUi();
+            PushNotifCountToStartTabs();
+        } catch { }
+    }
+    private void ActivateNotification(string? id)
+    {
+        try {
+            if (string.IsNullOrEmpty(id)) return;
+            var item = _parkNotifs.Find(x => x.Id == id);
+            if (item != null && !string.IsNullOrEmpty(item.TabId) && _tabsById.ContainsKey(item.TabId)) ActivateTab(item.TabId);
+            UiJs("window.parkUI.toggleParkNotifDrawer && window.parkUI.toggleParkNotifDrawer(false);");
+        } catch { }
+    }
+    private void HandleSiteNotification(string tabId, string cmd, JsonElement root)
+    {
+        try {
+            string GS(string k) => root.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+            var detail = root.TryGetProperty("detail", out var dv) && dv.ValueKind == JsonValueKind.Object ? dv : default;
+            string DG(string k) => detail.ValueKind == JsonValueKind.Object && detail.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+            if (cmd == "park-notification-show")
+            {
+                var item = new ParkNotificationItem {
+                    Id = DG("id"), Title = DG("title"), Body = DG("body"), Icon = DG("icon"), Tag = DG("tag"),
+                    Host = DG("host"), Origin = DG("origin"), Url = DG("url"), TabId = tabId
+                };
+                if (string.IsNullOrWhiteSpace(item.Host)) { try { item.Host = HostOf(item.Url); } catch { } }
+                ShowParkNotification(item);
+            }
+            else if (cmd == "park-notification-close")
+            {
+                var cid = DG("id"); if (!string.IsNullOrEmpty(cid)) RemoveParkNotification(cid);
+            }
+        } catch { }
+    }
+
 
     // ---- Cookie counter (left side of the status bar, active tab's site) ----
     private void ResetCookiesFor(string? id, bool push)

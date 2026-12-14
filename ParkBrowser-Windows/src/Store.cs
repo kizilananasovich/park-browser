@@ -29,6 +29,9 @@ public sealed class ParkSettings {
     public int FontScale{get;set;}=100;
  public bool VtEnabled{get;set;}=false;
  public string VtApiKey{get;set;}="";
+ // In-browser notification host: where site notifications appear inside the Park window.
+ // Values: bottom-right (default), bottom-left, top-right, top-left.
+ public string NotifCorner{get;set;}="bottom-right";
 }
 public static class Store
 {

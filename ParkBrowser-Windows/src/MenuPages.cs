@@ -80,6 +80,7 @@ window.parkSetDark=function(d){try{document.documentElement.classList.toggle('da
         string filters = Store.ReadCustomFilters();
         string EngOpt(string url, string label) => $"<option value=\"{url}\" {(s.SearchEngine == url ? "selected" : "")}>{label}</option>";
         string CountryOpt(string code, string label) => $"<option value=\"{code}\" {(s.Country == code ? "selected" : "")}>{label}</option>";
+        string CornerOpt(string code, string label) => $"<option value=\"{code}\" {(s.NotifCorner == code ? "selected" : "")}>{label}</option>";
         string ZoomOpt(int z) => $"<option value=\"{z}\" {(s.FontScale == z ? "selected" : "")}>{z}%</option>";
         string chk(bool on) => on ? "checked" : "";
         var html = $@"
@@ -94,6 +95,11 @@ window.parkSetDark=function(d){try{document.documentElement.classList.toggle('da
 <div class='card'>
 <div class='row'><div class='tx'><b>Машина времени</b><span>Вернуть состояние браузера на выбранный день: история, закладки, загрузки и настройки. Что было удалено - можно восстановить.</span></div><button class='btn primary' onclick=""parkPost({{cmd:'m-timemachine'}})"">Открыть</button></div>
 <div class='row'><div class='tx'><b>Перевод страницы</b><span>RU ↔ KZ / UZ / UK / EN - только по запросу; формы банков и госуслуг не трогаем.</span></div><button class='btn' onclick=""parkPost({{cmd:'m-translate'}})"">Перевести</button></div>
+</div>
+
+<h2>Уведомления</h2>
+<div class='card'>
+<div class='field'><label>Где показывать уведомления сайтов в Парке (не в Windows)</label><select id='notifCorner'>{CornerOpt("bottom-right", "Правый нижний угол")}{CornerOpt("bottom-left", "Левый нижний угол")}{CornerOpt("top-right", "Правый верхний угол")}{CornerOpt("top-left", "Левый верхний угол")}</select><div style='margin-top:10px;display:flex;gap:8px;justify-content:flex-end'><button class='btn' id='notifTest'>Показать тестовое</button><button class='btn' id='notifClear'>Очистить список</button></div><span style='display:block;margin-top:8px;color:var(--mut);font-size:13px;line-height:1.5'>Уведомления собираются в хост Парка. Счетчик непрочитанных виден справа от названия на стартовой странице, клик открывает список.</span></div>
 </div>
 
 <h2>Защита</h2>
@@ -128,6 +134,9 @@ window.parkSetDark=function(d){try{document.documentElement.classList.toggle('da
 {BridgeJs}
 <script>
 function _bind(id,ev,fn){{var el=document.getElementById(id); if(el) el.addEventListener(ev,fn);}}
+_bind('notifCorner','change',function(){{parkPost({{cmd:'m-notifcorner',val:this.value}});}});
+_bind('notifTest','click',function(){{parkPost({{cmd:'m-notif-test'}});}});
+_bind('notifClear','click',function(){{parkPost({{cmd:'m-notif-clear'}});}});
 _bind('blkAds','change',function(){{parkPost({{cmd:'m-blockads',on:this.checked}});}});
 _bind('blkTrk','change',function(){{parkPost({{cmd:'m-blocktrackers',on:this.checked}});}});
 _bind('vtOn','change',function(){{parkPost({{cmd:'m-vt-enabled',on:this.checked}});}});

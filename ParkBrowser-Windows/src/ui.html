@@ -249,6 +249,40 @@ body.dark .park-toast .tic{color:var(--leaf)}
 .park-toast .tm{font-size:12.5px;color:var(--stone);line-height:1.45;margin-top:2px;white-space:pre-wrap}
 .park-toast .tx{margin-left:2px;width:20px;height:20px;border-radius:50%;border:none;background:transparent;color:var(--stone);cursor:pointer;font-size:13px;line-height:1;flex:0 0 auto}
 .park-toast .tx:hover{background:rgba(91,140,90,.14);color:var(--ink)}
+/* In-browser notification host: site notifications land here, positioned by Settings (corner). */
+#parkNotifs{position:fixed;right:16px;bottom:44px;display:flex;flex-direction:column;gap:8px;z-index:75;max-width:min(360px,calc(100vw - 32px));pointer-events:none}
+body.notif-bl #parkNotifs{right:auto;left:16px}
+body.notif-tr #parkNotifs{bottom:auto;top:118px}
+body.notif-tl #parkNotifs{bottom:auto;top:118px;right:auto;left:16px}
+body.notif-bl #parkNotifs,body.notif-tl #parkNotifs{align-items:flex-start}
+.park-notif{pointer-events:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(20,32,24,.20),0 3px 10px rgba(20,32,24,.12);padding:12px 14px;display:flex;gap:10px;align-items:flex-start;transform:translateY(10px);opacity:0;transition:transform .24s cubic-bezier(.2,.9,.3,1.15),opacity .18s ease;cursor:pointer}
+.park-notif.show{transform:none;opacity:1}
+.park-notif .nic{width:28px;height:28px;border-radius:9px;background:var(--mist);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--pine);font-size:15px;overflow:hidden}
+body.dark .park-notif .nic{color:var(--leaf)}
+.park-notif .nic img{width:100%;height:100%;object-fit:cover;display:block}
+.park-notif .nt{font-size:13.5px;font-weight:650;line-height:1.35}
+.park-notif .nb{font-size:12.5px;color:var(--stone);line-height:1.45;margin-top:2px;white-space:pre-wrap;word-break:break-word}
+.park-notif .ns{font-size:11px;color:var(--stone);margin-top:4px}
+.park-notif .nx{margin-left:2px;width:20px;height:20px;border-radius:50%;border:none;background:transparent;color:var(--stone);cursor:pointer;font-size:13px;line-height:1;flex:0 0 auto}
+.park-notif .nx:hover{background:rgba(91,140,90,.14);color:var(--ink)}
+#parkNotifDrawer{position:fixed;right:16px;bottom:44px;z-index:76;width:min(380px,calc(100vw - 32px));max-height:min(70vh,560px);display:none;flex-direction:column;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 48px rgba(20,32,24,.28),0 4px 14px rgba(20,32,24,.16);overflow:hidden}
+body.notif-bl #parkNotifDrawer{right:auto;left:16px}
+body.notif-tr #parkNotifDrawer{bottom:auto;top:118px}
+body.notif-tl #parkNotifDrawer{bottom:auto;top:118px;right:auto;left:16px}
+#parkNotifDrawer.show{display:flex;animation:parkNotifIn .22s cubic-bezier(.2,.9,.3,1.12)}
+@keyframes parkNotifIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+#parkNotifDrawer .dh{display:flex;align-items:center;gap:8px;padding:13px 16px;border-bottom:1px solid var(--line)}
+#parkNotifDrawer .dh b{font-size:14px}
+#parkNotifDrawer .dh .cnt{background:var(--leaf);color:#16251A;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700}
+#parkNotifDrawer .dh button{margin-left:auto}
+#parkNotifDrawer .dlist{overflow-y:auto;padding:8px}
+#parkNotifDrawer .dempty{padding:18px 14px;color:var(--stone);font-size:13px;line-height:1.5}
+#parkNotifDrawer .ditem{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:12px;cursor:pointer}
+#parkNotifDrawer .ditem:hover{background:var(--mist)}
+#parkNotifDrawer .ditem .nt{font-size:13.5px;font-weight:650;line-height:1.35}
+#parkNotifDrawer .ditem .nb{font-size:12.5px;color:var(--stone);line-height:1.45;margin-top:2px;white-space:pre-wrap;word-break:break-word}
+#parkNotifDrawer .ditem .ns{font-size:11px;color:var(--stone);margin-top:3px}
+body.dark #parkNotifDrawer .ditem:hover{background:rgba(127,176,105,.12)}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
 </style></head>
 <body>
@@ -293,6 +327,8 @@ body.dark .park-toast .tic{color:var(--leaf)}
   </div>
 </div>
 <div id="parkToasts"></div>
+<div id="parkNotifs" aria-live="polite"></div>
+<div id="parkNotifDrawer" role="dialog" aria-label="Уведомления Парка"><div class="dh"><b>Уведомления Парка</b><span class="cnt" id="parkNotifDrawerCount">0</span><button class="park-btn" id="parkNotifDrawerClose" style="height:30px;padding:0 12px">Закрыть</button></div><div class="dlist" id="parkNotifDrawerList"><div class="dempty">Пока пусто. Уведомления от сайтов появятся здесь, в Парке, а не в Windows.</div></div></div>
 <div id="parkMenu" role="menu" aria-hidden="true">
   <button class="park-menu-item" data-act="downloads" title="Загрузки"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7.5 10L12 14.5 16.5 10M4 19.5h16"/></svg><span>Загрузки</span></button>
   <button class="park-menu-item" data-act="history" title="История"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5.5A8.5 8.5 0 1 1 3.6 12M3.5 4.5v4h4M12 8v4.5l3 2"/></svg><span>История</span></button>
@@ -485,6 +521,82 @@ function mediaCmd(a){ if(_mediaState) post({cmd:'media-'+a,id:_mediaState.tabId|
 $('mediaToggle').onclick=()=>mediaCmd('toggle');
 $('mediaPrev').onclick=()=>mediaCmd('prev');
 $('mediaNext').onclick=()=>mediaCmd('next');
+// Park in-browser notification host (injected into host ui.html before registration line merges).
+let _parkNotifs=[];
+let _parkNotifSeq=0;
+function parkNotifCornerClass(c){
+  return c==='bottom-left'?'notif-bl':(c==='top-right'?'notif-tr':(c==='top-left'?'notif-tl':'notif-br'));
+}
+function applyNotifCorner(c){
+  document.body.classList.remove('notif-br','notif-bl','notif-tr','notif-tl');
+  document.body.classList.add(parkNotifCornerClass(c||'bottom-right'));
+}
+function renderParkNotifDrawer(){
+  const list=document.getElementById('parkNotifDrawerList'), cnt=document.getElementById('parkNotifDrawerCount'); if(!list||!cnt) return;
+  cnt.textContent=String(_parkNotifs.length);
+  if(!_parkNotifs.length){ list.innerHTML='<div class="dempty">Пока пусто. Уведомления от сайтов появятся здесь, в Парке, а не в Windows.</div>'; return; }
+  list.innerHTML=_parkNotifs.slice().reverse().map(function(n){
+    const iconHtml=n.icon?('<img alt="" src="'+esc(n.icon)+'">'):'🔔';
+    return '<div class="ditem" data-nid="'+esc(n.id)+'"><div class="nic" style="width:28px;height:28px;border-radius:9px;background:var(--mist);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:15px;overflow:hidden">'+iconHtml+'</div><div style="min-width:0;flex:1"><div class="nt">'+esc(n.title||'Уведомление')+'</div>'+(n.body?('<div class="nb">'+esc(n.body)+'</div>'):'')+'<div class="ns">'+esc(n.host||n.origin||'')+'</div></div></div>';
+  }).join('');
+  list.querySelectorAll('.ditem').forEach(function(el){
+    el.addEventListener('click',function(){ post({cmd:'notif-activate',id:el.getAttribute('data-nid')}); });
+  });
+}
+function pushParkNotification(n){
+  if(!n) return;
+  const item={id:n.id||('n'+(++_parkNotifSeq)), title:n.title||'', body:n.body||'', icon:n.icon||'', tag:n.tag||'', host:n.host||'', origin:n.origin||'', url:n.url||'', tabId:n.tabId||''};
+  if(item.tag){ _parkNotifs=_parkNotifs.filter(function(x){ return x.tag!==item.tag; }); }
+  _parkNotifs.push(item);
+  if(_parkNotifs.length>60) _parkNotifs=_parkNotifs.slice(-60);
+  renderParkNotifDrawer();
+  const box=document.getElementById('parkNotifs'); if(!box) return;
+  if(item.tag){ box.querySelectorAll('.park-notif').forEach(function(el){ if(el.getAttribute('data-tag')===item.tag) el.remove(); }); }
+  const card=document.createElement('div');
+  card.className='park-notif'; card.setAttribute('data-nid',item.id); if(item.tag) card.setAttribute('data-tag',item.tag);
+  const iconHtml=item.icon?('<img alt="" src="'+esc(item.icon)+'">'):'🔔';
+  card.innerHTML='<div class="nic">'+iconHtml+'</div><div style="min-width:0;flex:1"><div class="nt">'+esc(item.title||'Уведомление')+'</div>'+(item.body?('<div class="nb">'+esc(item.body)+'</div>'):'')+(item.host?('<div class="ns">'+esc(item.host)+'</div>'):'')+'</div><button class="nx" title="Закрыть">×</button>';
+  card.addEventListener('click',function(e){
+    if(e.target.closest('.nx')){ dismissParkNotification(item.id); return; }
+    post({cmd:'notif-activate',id:item.id});
+  });
+  box.appendChild(card);
+  requestAnimationFrame(function(){ requestAnimationFrame(function(){ card.classList.add('show'); }); });
+  while(box.children.length>4){ box.firstChild.remove(); }
+  setTimeout(function(){ dismissParkNotification(item.id); }, 9000);
+}
+function dismissParkNotification(id){
+  const box=document.getElementById('parkNotifs'); if(!box) return;
+  box.querySelectorAll('.park-notif').forEach(function(el){
+    if(el.getAttribute('data-nid')===String(id)){
+      el.classList.remove('show');
+      setTimeout(function(){ try{ el.remove(); }catch(e){} }, 220);
+    }
+  });
+}
+function removeParkNotification(id){
+  _parkNotifs=_parkNotifs.filter(function(x){ return x.id!==id; });
+  dismissParkNotification(id);
+  renderParkNotifDrawer();
+}
+function clearParkNotifications(){
+  _parkNotifs=[];
+  const box=document.getElementById('parkNotifs'); if(box) box.innerHTML='';
+  renderParkNotifDrawer();
+}
+function setParkNotifications(list){
+  _parkNotifs=Array.isArray(list)?list.slice():[];
+  renderParkNotifDrawer();
+}
+function toggleParkNotifDrawer(force){
+  const d=document.getElementById('parkNotifDrawer'); if(!d) return;
+  const show=(typeof force==='boolean')?force:!d.classList.contains('show');
+  d.classList.toggle('show',show);
+  if(show) renderParkNotifDrawer();
+}
+try{
+  const _dc=document.getElementById('parkNotifDrawerClose'); if(_dc) _dc.addEventListener('click',function(){ toggleParkNotifDrawer(false); });
+}catch(e){}
 function setFav(on){ renderFavIcon(!!on); }
 function setDark(d){ document.body.classList.toggle('dark',!!d); }
 function setWindowMaximized(m){ const r=$('winMaxRect'); if(r){ r.setAttribute('x', m?'7':'5'); r.setAttribute('y', m?'7':'5'); r.setAttribute('width', m?'10':'14'); r.setAttribute('height', m?'10':'14'); } }
@@ -716,6 +828,6 @@ document.addEventListener('keydown',e=>{
 });
 function dropAddrFocus(){ if(document.activeElement===addr){ try{ addr.blur(); }catch(e){} } _refreshGo(); }
 function focusAddr(){ try{ addr.focus(); addr.select(); }catch(e){} _refreshGo(); }
-window.parkUI={addPage,setActive,removePage,setTitle,setAddr,setSearchHint,setStatus,setProgress,setFav,setDark,navState,setBrandCompact,showParkDialog,showParkToast,setWindowMaximized,dropAddrFocus,focusAddr,setIcon,setVtShield,setMedia,setCookies};
+window.parkUI={addPage,setActive,removePage,setTitle,setAddr,setSearchHint,setStatus,setProgress,setFav,setDark,navState,setBrandCompact,showParkDialog,showParkToast,setWindowMaximized,dropAddrFocus,focusAddr,setIcon,setVtShield,setMedia,setCookies,pushParkNotification,removeParkNotification,clearParkNotifications,setParkNotifications,toggleParkNotifDrawer,applyNotifCorner};
 </script>
 </body></html>
