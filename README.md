@@ -47,6 +47,11 @@ Mist `#EAF0E2`, Paper `#F7F9F1`, Pine `#23402E`, Moss `#5B8C5A`, Leaf `#7FB069`,
 
 ## Сборка
 
+В GitHub Actions сборка запускается на каждый push в `main` и на pull request: Windows собирает `.NET 10` в один exe, Android - `ubuntu` с JDK 17 и SDK 34/35. Готовые файлы лежат в артефактах запуска (`ParkBrowser-Windows-*`, `ParkBrowser-Android-*`). Push тега вида `v*` сам публикует GitHub Release с обоими файлами (пререлиз для тегов с alpha/beta/rc).
+
+Локальный билдер для ручной сборки - ниже.
+
+
 Билдер собирает обе версии в `release/v0.0.1-alpha/` и печатает SHA-256.
 
 ```bash
