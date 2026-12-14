@@ -1,6 +1,6 @@
 # Парк — тихий браузер для СНГ
 
-[![Release](https://img.shields.io/github/v/release/kizilananasovich/park-browser?label=release&color=5B8C5A)](https://github.com/kizilananasovich/park-browser/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/kizilananasovich/park-browser?include_prereleases&label=release&color=5B8C5A)](https://github.com/kizilananasovich/park-browser/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **Версия: Альфа 0.0.1**
 
