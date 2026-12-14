@@ -1,0 +1,90 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows (.NET 10, single-file exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish single-file exe
+        shell: pwsh
+        run: |
+          dotnet publish ParkBrowser-Windows/src/ParkBrowserWin.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist-windows
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed: $LASTEXITCODE" }
+          Get-ChildItem dist-windows
+      - name: Verify embedded ui.html
+        shell: pwsh
+        run: |
+          $exe = "dist-windows/ParkBrowser.exe"
+          if (-not (Test-Path $exe)) { throw "exe missing" }
+          $text = [System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($exe))
+          if ($text -notmatch 'parkUI') { throw "embedded ui.html not found in exe" }
+          Write-Host "embedded ui.html verified"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ParkBrowser-Windows-${{ github.ref_name }}
+          path: dist-windows/ParkBrowser.exe
+          if-no-files-found: error
+
+  android:
+    name: Android (APK, debug-signed)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install SDK components
+        run: sdkmanager "platforms;android-34" "build-tools;35.0.0"
+      - name: Build APK
+        run: bash build-android-ci.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ParkBrowser-Android-${{ github.ref_name }}
+          path: ParkBrowser-Android/ParkBrowser.apk
+          if-no-files-found: error
+
+  release:
+    name: Release (tag only)
+    needs: [windows, android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ParkBrowser-*
+          merge-multiple: true
+          path: assets
+      - name: List assets
+        run: ls -lh assets
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "Park ${{ github.ref_name }}"
+          prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') }}
+          generate_release_notes: true
+          files: |
+            assets/ParkBrowser.exe
+            assets/ParkBrowser.apk
