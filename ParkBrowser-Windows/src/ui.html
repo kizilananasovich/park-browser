@@ -469,7 +469,7 @@ let _addrMode='search';
 let _addrInfo=null;
 let _addrEngines=[];
 let _addrEngineCurrent='';
-function _closeAddrPop(){ if(addrPop){ addrPop.classList.remove('show'); addrPop.setAttribute('aria-hidden','true'); } }
+function _closeAddrPop(){ if(addrPop && addrPop.classList.contains('show')){ addrPop.classList.remove('show'); addrPop.setAttribute('aria-hidden','true'); try{ post({cmd:'menu-lower'}); }catch(e){} } }
 function _positionAddrPop(){
   if(!addrPop||!addrLead) return;
   try{
@@ -528,6 +528,9 @@ function toggleAddrPop(){
   if(!addrPop||!addrLead||_addrMode==='hidden') return;
   const willShow=!addrPop.classList.contains('show');
   if(willShow){
+    // Popover lives in the host WebView, which sits UNDER the page WebView:
+    // raise the host first (same dance as the ... menu), otherwise the page covers it.
+    try{ post({cmd:'menu-raise'}); }catch(e){}
     if(_addrMode==='site'){ post({cmd:'addr-info'}); _renderSitePop(); }
     else _renderEnginePop();
     addrPop.classList.add('show'); addrPop.setAttribute('aria-hidden','false');
