@@ -32,7 +32,7 @@ public partial class MainForm : Form
         _brandCompact = compact;
         UiJs($"window.parkUI.setBrandCompact({compact.ToString().ToLowerInvariant()});");
     }
-    private sealed class TabState { public string Id=""; public WebView2 View=null!; public CoreWebView2? Core; public string MediaJson=""; public long MediaSeq; public int CookieCount; public bool CookiePolling; public string CookieHost=""; }
+    private sealed class TabState { public string Id=""; public WebView2 View=null!; public CoreWebView2? Core; public string MediaJson=""; public long MediaSeq; public int CookieCount; public bool CookiePolling; public string CookieHost=""; public string CertProblem=""; }
     private sealed class UiCmd { public string cmd=""; public string? id; public string? text; public string? val; public string? user; public string? pass; public string? day; public bool on; }
     // ---- Park dialogs (replace Chromium permission / script / auth prompts) ----
     private sealed class PendingDialog
@@ -913,6 +913,7 @@ public partial class MainForm : Form
         ApplySearchHint();
         ApplyNotifCorner();
         SyncParkNotificationsToUi();
+        _ = Task.Run(async () => { await Task.Delay(600); try { BeginInvoke(() => PushAddrLeadFor(_activeId)); } catch { } });
         UiJs("window.parkUI.setStatus('Готово');");
         await AddTabAsync("park://start");
         SetAddr("");
@@ -961,6 +962,107 @@ public partial class MainForm : Form
         return "Яндекс";
     }
     private void ApplySearchHint() => UiJs($"window.parkUI.setSearchHint({J(SearchEngineName())});");
+    // ---- Adaptive leading icon (address bar): search / globe / hidden ----
+    private static readonly (string Url, string Name)[] SearchEngines = new[] {
+        ("https://yandex.ru/search/?text={q}", "Яндекс"),
+        ("https://www.google.com/search?q={q}", "Google"),
+        ("https://www.bing.com/search?q={q}", "Bing"),
+        ("https://duckduckgo.com/?q={q}", "DuckDuckGo")
+    };
+    private string CurrentEngineUrl()
+    {
+        var cur = (Store.Settings.SearchEngine ?? "").Trim();
+        foreach (var e in SearchEngines) if (e.Url == cur) return cur;
+        return SearchEngines[0].Url;
+    }
+    private static string FmtMem(long bytes)
+    {
+        if (bytes <= 0) return "—";
+        double mb = bytes / 1024.0 / 1024.0;
+        if (mb >= 1024) return (mb / 1024.0).ToString("0.00") + " ГБ";
+        if (mb >= 10) return mb.ToString("0") + " МБ";
+        return mb.ToString("0.0") + " МБ";
+    }
+    private static string PageTypeFor(string src)
+    {
+        try {
+            if (string.IsNullOrWhiteSpace(src)) return "Новая вкладка";
+            if (src.Contains("start.html") || src.Contains("park.local") || src.StartsWith("data:")) return "Стартовая страница";
+            if (src.Contains("menu.html")) return "Меню Парка";
+            if (src.Contains("library.html")) return "Закладки и история";
+            if (src.Contains("downloads.html")) return "Загрузки";
+            if (src.Contains("history.html")) return "История";
+            if (src.Contains("timemachine.html")) return "Машина времени";
+            if (src.StartsWith("file://")) return "Локальный файл";
+            var u = new Uri(src);
+            string host = u.Host.ToLowerInvariant();
+            if (host.Contains("youtube.") || host.Contains("youtu.be")) return "Видео";
+            if (host.Contains("soundcloud.") || host.Contains("spotify.") || host.Contains("music.yandex") || host.Contains("music.youtube")) return "Музыка";
+            if (host.Contains("twitch.")) return "Стрим";
+            if (host.Contains("rutube.")) return "Видео";
+            if (u.Scheme == "https") return "Веб-страница (HTTPS)";
+            if (u.Scheme == "http") return "Веб-страница (HTTP)";
+            return "Веб-страница";
+        } catch { return "Веб-страница"; }
+    }
+    private string ConnectionTextFor(string src, TabState st)
+    {
+        try {
+            if (!string.IsNullOrWhiteSpace(st.CertProblem)) return st.CertProblem;
+            if (string.IsNullOrWhiteSpace(src)) return "";
+            var u = new Uri(src);
+            if (u.Scheme == "https") return Store.Settings.DnsSec ? "HTTPS · защищено · DNS-over-HTTPS" : "HTTPS · защищено";
+            if (u.Scheme == "http") return "HTTP · без шифрования";
+            if (u.Scheme == "file") return "Локальный файл, без сети";
+            return u.Scheme ?? "";
+        } catch { return ""; }
+    }
+    private string MemoryTextFor(TabState st)
+    {
+        try {
+            long total = 0;
+            try {
+                int pid = 0;
+                try { pid = st.Core != null ? (int)st.Core.BrowserProcessId : 0; } catch { }
+                if (pid > 0) { using var proc = System.Diagnostics.Process.GetProcessById(pid); total += proc.WorkingSet64; }
+            } catch { }
+            return total > 0 ? FmtMem(total) : "недоступно из браузера";
+        } catch { return "недоступно из браузера"; }
+    }
+    private void PushAddrLeadFor(string? id)
+    {
+        try {
+            if (string.IsNullOrEmpty(id) || id != _activeId) return;
+            if (!_tabsById.TryGetValue(id, out var st)) return;
+            string src = "";
+            try { src = ViewOf(id)?.Source?.ToString() ?? ""; } catch { }
+            object payload;
+            if (IsSpecialTab(id))
+            {
+                payload = new { mode = "hidden" };
+            }
+            else if (IsStartSrc(src) || string.IsNullOrEmpty(src))
+            {
+                var engines = SearchEngines.Select(e => new { url = e.Url, name = e.Name }).ToList();
+                payload = new { mode = "search", engine = CurrentEngineUrl(), engines = engines };
+            }
+            else
+            {
+                string host = ""; try { host = new Uri(src).Host; } catch { }
+                payload = new {
+                    mode = "site",
+                    host = host,
+                    secure = ConnectionTextFor(src, st),
+                    pageType = PageTypeFor(src),
+                    memory = MemoryTextFor(st),
+                    cookies = st.CookieCount,
+                    note = "Память вкладки - рабочий набор её браузерного процесса."
+                };
+            }
+            UiJs($"window.parkUI.setAddrLead({JsonSerializer.Serialize(payload)});");
+        } catch { }
+    }
+
 
     private void OnUiMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
@@ -1003,6 +1105,8 @@ public partial class MainForm : Form
                 case "media-next": MediaCmd(m.id, "next"); break;
                 case "media-query": PushMediaFor(m.id); break;
                 case "notif-open": try { _host.BringToFront(); } catch { } UiJs("window.parkUI.toggleParkNotifDrawer && window.parkUI.toggleParkNotifDrawer(true);"); break;
+                case "addr-engine": { var v=(m.val??"").Trim(); foreach(var eng in SearchEngines){ if(eng.Url==v){ Store.Settings.SearchEngine=v; Store.SaveSettings(); ApplySearchHint(); break; } } PushAddrLeadFor(_activeId); RefreshMenuTab(); break; }
+                case "addr-info": PushAddrLeadFor(_activeId); break;
                 case "notif-activate": ActivateNotification(m.id); break;
                 case "close": if (!string.IsNullOrEmpty(m.id)) CloseTab(m.id); break;
                 case "closeactive": if (!string.IsNullOrEmpty(_activeId)) CloseTab(_activeId); break;
@@ -1180,6 +1284,7 @@ public partial class MainForm : Form
         };
         core.ServerCertificateErrorDetected += (s,e) => {
             try {
+                try { if (_tabsById.TryGetValue(id, out var cst)) cst.CertProblem = "Ошибка сертификата: " + e.ErrorStatus; } catch { }
                 var deferral = e.GetDeferral();
                 EnqueueDialog(new PendingDialog { Id = "p" + (++_permSeq), Kind = "cert", TabId = id, Site = HostOf(e.RequestUri), Message = $"Сертификат сайта не удалось проверить ({e.ErrorStatus}). Соединение может быть небезопасным.", Deferral = deferral, Cert = e });
             } catch { }
@@ -1698,6 +1803,7 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
                 if (id == _activeId) SetAddr(AddrForSource(src));
                 if (isStart && id == _activeId) { SetAddr(""); UiJs($"window.parkUI.setTitle({J(id)},{J("Новая тропа")});"); UiJs("window.parkUI.focusAddr();"); }
                 try { if (isStart) { _ = PushNotifCountToStartTabAsync(id, _parkNotifs.Count); } } catch { }
+                try { PushAddrLeadFor(id); } catch { }
                 var title = src;
                 try { var dt = core.DocumentTitle; if (!string.IsNullOrWhiteSpace(dt)) title = dt; } catch { }
                 if (isStart) title = "Новая тропа";
@@ -1723,6 +1829,7 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
             try {
                 var src = view.Source?.ToString() ?? "";
                 if (id == _activeId) SetAddr(AddrForSource(src));
+                PushAddrLeadFor(id);
                 RefreshFavFor(id); RefreshBrandCompact();
             } catch { }
         };
@@ -1920,6 +2027,7 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
         SetAddr(AddrForSource(src));
         PushMediaFor(id);
         PushCookiesFor(id);
+        PushAddrLeadFor(id);
         RefreshNavFor(id); RefreshFavFor(id); RefreshBrandCompact();
         try { _ = RefreshCookiesAsync(id); } catch { }
     }
