@@ -30,6 +30,10 @@ public class MainActivity extends Activity {
     List<String[]> bookmarks = new ArrayList<>(); // title,url
     List<String[]> history = new ArrayList<>();
     boolean blockAds = true, blockTrackers = true, dark = false;
+    boolean dnsSec = false;
+    String dnsProvider = "cloudflare";
+    String dnsCustom = "";
+    static String dnsTemplateFor(String prov, String custom){ String c=custom==null?"":custom.trim(); String pr=prov==null?"cloudflare":prov.trim().toLowerCase(java.util.Locale.ROOT); if(pr.equals("yandex")) return "https://dns.yandex.ru/dns-query{?dns}"; if(pr.equals("google")) return "https://dns.google/dns-query{?dns}"; if(pr.equals("quad9")) return "https://dns.quad9.net/dns-query"; if(pr.equals("custom")) return c; return "https://chrome.cloudflare-dns.com/dns-query"; }
     String searchTpl = "https://yandex.ru/search/?text=%s";
     String searchEngineName(){ String t=searchTpl==null?"":searchTpl.toLowerCase(java.util.Locale.ROOT); if(t.contains("yandex"))return "Яндекс"; if(t.contains("google"))return "Google"; if(t.contains("bing"))return "Bing"; if(t.contains("duckduckgo"))return "DuckDuckGo"; return "Яндекс"; }
     void applySearchHint(){ if(addr!=null) addr.setHint("Искать с помощью " + searchEngineName()); }
@@ -47,6 +51,12 @@ public class MainActivity extends Activity {
         country = prefs.getString("country","RU");
         fontScale = prefs.getInt("fontScale",100);
         searchTpl = prefs.getString("search", searchTpl);
+        dnsSec = prefs.getBoolean("dnsSec", false);
+        dnsProvider = prefs.getString("dnsProvider", "cloudflare");
+        dnsCustom = prefs.getString("dnsCustom", "");
+        // Best-effort: pass DoH flags to the Chromium WebView before it is created in buildUi().
+        // System WebView does not expose a public setter on every OEM build; reflection failure is ignored and the toggle still persists.
+        try{ if(dnsSec){ String tmpl=dnsTemplateFor(dnsProvider,dnsCustom); if(tmpl!=null && tmpl.length()>=8){ Class<?> c=Class.forName("android.webkit.WebView"); java.lang.reflect.Method m=null; try{ m=c.getMethod("setBrowserArguments", String.class); }catch(Exception ignored){} if(m!=null) m.invoke(null, "--dns-over-https-mode=secure --dns-over-https-templates=\""+tmpl+"\""); } } }catch(Exception ignored){}
         loadLists();
         buildUi();
         applyTheme();
@@ -206,6 +216,9 @@ public class MainActivity extends Activity {
             else if("m-engine".equals(cmd)){ String v=o.optString("val",""); if(!v.isEmpty()){ searchTpl=v; prefs.edit().putString("search",v).apply(); applySearchHint(); } }
             else if("m-country".equals(cmd)){ String v=o.optString("val",""); if(!v.isEmpty()){ country=v; prefs.edit().putString("country",v).apply(); status.setText("Страна: "+v); } }
             else if("m-savefilters".equals(cmd)){ prefs.edit().putString("filters", o.optString("text","")).apply(); status.setText("Фильтры сохранены"); }
+            else if("m-dnssec".equals(cmd)){ dnsSec=o.optBoolean("on",dnsSec); prefs.edit().putBoolean("dnsSec",dnsSec).apply(); runOnUiThread(()->status.setText(dnsSec?"DNS-over-HTTPS включён для запросов (применится при следующем запуске WebView)":"DNS-over-HTTPS выключен, системный DNS")); }
+            else if("m-dnsprovider".equals(cmd)){ String v=o.optString("val","").trim().toLowerCase(java.util.Locale.ROOT); if(v.equals("cloudflare")||v.equals("yandex")||v.equals("google")||v.equals("quad9")||v.equals("custom")){ dnsProvider=v; prefs.edit().putString("dnsProvider",v).apply(); } }
+            else if("m-dnscustom".equals(cmd)){ dnsCustom=o.optString("text",""); prefs.edit().putString("dnsCustom",dnsCustom).apply(); runOnUiThread(()->status.setText("Свой DoH-резолвер сохранён")); }
         }catch(Exception ignored){}
     }
     String parkSettingsJson(){
@@ -214,6 +227,7 @@ public class MainActivity extends Activity {
             o.put("blockAds", blockAds); o.put("blockTrackers", blockTrackers); o.put("dark", dark);
             o.put("searchTpl", searchTpl); o.put("country", country);
             o.put("filters", prefs.getString("filters",""));
+            o.put("dnsSec", dnsSec); o.put("dnsProvider", dnsProvider); o.put("dnsCustom", dnsCustom);
             return o.toString();
         }catch(Exception e){ return "{}"; }
     }

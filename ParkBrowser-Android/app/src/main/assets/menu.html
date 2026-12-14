@@ -46,6 +46,11 @@ body.dark option{background:#26352A;color:#EAF3E4}
 <div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0;border-top:1px solid #D6E0CB"><div><b>Новая вкладка</b><div class="u">Чистая домашняя страница.</div></div><button onclick="parkBack()">Открыть</button></div>
 <div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0;border-top:1px solid #D6E0CB"><div><b>Закладки и история</b><div class="u">Сохранённые и недавние места.</div></div><button onclick="parkOpen('library')">Смотреть</button></div>
 </div>
+<h2>Сеть и DNS</h2>
+<div class="card" style="display:block;padding:6px 18px">
+<div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0"><div><b>DNS-over-HTTPS (DoH)</b><div class="u">Резолвить адреса по HTTPS, а не открытым DNS. Применяется при следующем запуске WebView.</div></div><label class="switch"><input type="checkbox" id="dnsSec"><span class="tr"></span><span class="th"></span></label></div>
+<div style="padding:12px 0"><div class="u" style="margin-bottom:8px">DNS-резолвер (работает, когда DoH включён)</div><select id="dnsProvider" style="width:100%;padding:12px 14px;border-radius:12px;border:1px solid #D6E0CB;background:#F7F9F1;color:#1F2A24"><option value="cloudflare">Cloudflare (1.1.1.1)</option><option value="yandex">Яндекс DNS</option><option value="google">Google Public DNS</option><option value="quad9">Quad9 (9.9.9.9)</option><option value="custom">Свой адрес</option></select><div class="u" style="margin:14px 0 8px">Свой DoH-адрес (RFC 8484)</div><input type="text" id="dnsCustom" placeholder="https://dns.example.net/dns-query" style="width:100%;padding:12px 14px;border-radius:12px;border:1px solid #D6E0CB;background:#F7F9F1;color:#1F2A24;font-size:14px"><div style="text-align:right;margin-top:10px"><button onclick="parkSaveDnsCustom()">Сохранить адрес</button></div></div>
+</div>
 <h2>Защита</h2>
 <div class="card" style="display:block;padding:6px 18px">
 <div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0"><div><b>Блокировать рекламу</b><div class="u">Банки и госуслуги - в исключениях.</div></div><label class="switch"><input type="checkbox" id="blkAds"><span class="tr"></span><span class="th"></span></label></div>
@@ -71,9 +76,11 @@ function parkSend(o){try{if(window.AndroidBridge)AndroidBridge.postMessage(JSON.
 function parkBack(){parkSend({cmd:'m-back'}); if(!window.AndroidBridge){location.href='start.html';}}
 function parkOpen(p){parkSend({cmd:'m-open',val:p});}
 function parkSaveFilters(){parkSend({cmd:'m-savefilters',text:document.getElementById('filters').value});}
+function parkSaveDnsCustom(){parkSend({cmd:'m-dnscustom',text:document.getElementById('dnsCustom').value});}
 function initFromSet(s){try{
  document.getElementById('blkAds').checked=!!s.blockAds;
  document.getElementById('blkTrk').checked=!!s.blockTrackers;
+ var _ds=document.getElementById('dnsSec'); if(_ds)_ds.checked=!!s.dnsSec; var _dp=document.getElementById('dnsProvider'); if(_dp){for(var k=0;k<_dp.options.length;k++)if(_dp.options[k].value===s.dnsProvider)_dp.selectedIndex=k;} var _dc=document.getElementById('dnsCustom'); if(_dc)_dc.value=s.dnsCustom||'';
  document.getElementById('darkSw').checked=!!s.dark;
  document.getElementById('filters').value=s.filters||'';
  var e=document.getElementById('engine'); for(var i=0;i<e.options.length;i++) if(e.options[i].value===s.searchTpl) e.selectedIndex=i;
@@ -85,6 +92,8 @@ document.addEventListener('change',function(ev){var id=ev.target&&ev.target.id; 
  if(id==='blkAds')parkSend({cmd:'m-blockads',on:ev.target.checked});
  else if(id==='blkTrk')parkSend({cmd:'m-blocktrackers',on:ev.target.checked});
  else if(id==='darkSw'){parkSetDark(ev.target.checked);parkSend({cmd:'m-dark',on:ev.target.checked});}
+ else if(id==='dnsSec')parkSend({cmd:'m-dnssec',on:ev.target.checked});
+ else if(id==='dnsProvider')parkSend({cmd:'m-dnsprovider',val:ev.target.value});
  else if(id==='engine')parkSend({cmd:'m-engine',val:ev.target.value});
  else if(id==='country')parkSend({cmd:'m-country',val:ev.target.value});
 });

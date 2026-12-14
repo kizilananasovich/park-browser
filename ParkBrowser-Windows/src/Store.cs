@@ -32,6 +32,13 @@ public sealed class ParkSettings {
  // In-browser notification host: where site notifications appear inside the Park window.
  // Values: bottom-right (default), bottom-left, top-right, top-left.
  public string NotifCorner{get;set;}="bottom-right";
+ // DNS resolver for browser requests (WebView2/Chromium).
+ // DnsSec: false - system DNS, true - DNS-over-HTTPS only for resolution.
+ // DnsProvider: cloudflare | yandex | google | quad9 | custom
+ // DnsCustom: own DoH URI template (rfc8484), e.g. https://dns.example.net/dns-query{?dns}
+ public bool DnsSec{get;set;}=false;
+ public string DnsProvider{get;set;}="cloudflare";
+ public string DnsCustom{get;set;}="";
 }
 public static class Store
 {

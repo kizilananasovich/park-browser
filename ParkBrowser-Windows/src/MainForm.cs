@@ -822,12 +822,47 @@ public partial class MainForm : Form
     // Explicit named environments: WebView2 processes show up in Task Manager grouped
     // by user-data folder. Named Park profiles keep them attributable to Park instead
     // of the generic "Диспетчер WebView2" bucket.
+       // DNS-over-HTTPS resolver args for Chromium inside WebView2.
+    // Mode/toggle must be decided at environment creation (browser process start),
+    // so changing it applies after a restart - the settings UI says so honestly.
+    // secure = only DoH lookups, no fallback to plain system DNS.
+    public static string? DnsEnvironmentArgs()
+    {
+        try {
+            var s = Store.Settings;
+            if (s == null || !s.DnsSec) return null;
+            string prov = (s.DnsProvider ?? "cloudflare").Trim().ToLowerInvariant();
+            string tmpl = DnsTemplateFor(prov, s.DnsCustom ?? "");
+            if (string.IsNullOrWhiteSpace(tmpl)) return null;
+            return "--dns-over-https-mode=secure --dns-over-https-templates=\"" + tmpl + "\"";
+        } catch { return null; }
+    }
+
+    public static string DnsTemplateFor(string provider, string custom)
+    {
+        string c = (custom ?? "").Trim();
+        switch ((provider ?? "").Trim().ToLowerInvariant()) {
+            case "yandex": return "https://dns.yandex.ru/dns-query{?dns}";
+            case "google": return "https://dns.google/dns-query{?dns}";
+            case "quad9": return "https://dns.quad9.net/dns-query";
+            case "custom": return c;
+            case "cloudflare":
+            default: return "https://chrome.cloudflare-dns.com/dns-query";
+        }
+    }
+
     private static async Task<CoreWebView2Environment?> CreateEnvAsync(string folderName)
     {
         try {
             var folder = Path.Combine(Store.DataDir, folderName);
             Directory.CreateDirectory(folder);
-            return await CoreWebView2Environment.CreateAsync(null, folder, null);
+            var dnsArgs = DnsEnvironmentArgs();
+            CoreWebView2EnvironmentOptions? opts = null;
+            if (!string.IsNullOrWhiteSpace(dnsArgs)) {
+                opts = new CoreWebView2EnvironmentOptions();
+                opts.AdditionalBrowserArguments = dnsArgs;
+            }
+            return await CoreWebView2Environment.CreateAsync(null, folder, opts);
         } catch { return null; }
     }
 
@@ -997,6 +1032,9 @@ public partial class MainForm : Form
                 case "m-notifcorner": { var c=(m.val??"").Trim(); if(c=="bottom-right"||c=="bottom-left"||c=="top-right"||c=="top-left"){ Store.Settings.NotifCorner=c; Store.SaveSettings(); ApplyNotifCorner(); RefreshMenuTab(); } break; }
                 case "m-notif-test": { ShowParkNotification(new ParkNotificationItem{ Id="test-"+DateTime.Now.Ticks, Title="Тестовое уведомление Парка", Body="Так будут выглядеть уведомления сайтов в выбранном углу окна.", Host="park.local", TabId=_activeId??"" }); break; }
                 case "m-notif-clear": { ClearParkNotifications(); break; }
+                case "m-dnssec": { Store.Settings.DnsSec = m.on; Store.SaveSettings(); ShowParkToast("Парк - сеть", m.on ? "DNS-over-HTTPS включён. Применится после перезапуска Парка." : "DNS-over-HTTPS выключен, используется системный DNS. Применится после перезапуска Парка.", "check", 4500); RefreshMenuTab(); break; }
+                case "m-dnsprovider": { var v=(m.val??"").Trim().ToLowerInvariant(); if(v=="cloudflare"||v=="yandex"||v=="google"||v=="quad9"||v=="custom"){ Store.Settings.DnsProvider=v; Store.SaveSettings(); RefreshMenuTab(); } break; }
+                case "m-dnscustom": { var v=(m.text??"").Trim(); Store.Settings.DnsCustom=v; Store.SaveSettings(); ShowParkToast("Парк - сеть", v.Length>=8 ? "Свой DoH-резолвер сохранён. Применится после перезапуска Парка." : "Свой DoH-резолвер очищен.", "check", 4000); RefreshMenuTab(); break; }
                 case "m-zoom": if (int.TryParse(m.val, out var zv)) { Store.Settings.FontScale = zv; Store.SaveSettings(); var zvw = CurrentView(); if (zvw != null) { try { zvw.ZoomFactor = zv / 100.0; } catch { } } RefreshMenuTab(); } break;
                 case "m-dark": ApplySystemTheme(); RefreshMenuTab(); break;
                 case "m-translate": TranslateCurrent(); break;

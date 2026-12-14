@@ -81,6 +81,7 @@ window.parkSetDark=function(d){try{document.documentElement.classList.toggle('da
         string EngOpt(string url, string label) => $"<option value=\"{url}\" {(s.SearchEngine == url ? "selected" : "")}>{label}</option>";
         string CountryOpt(string code, string label) => $"<option value=\"{code}\" {(s.Country == code ? "selected" : "")}>{label}</option>";
         string CornerOpt(string code, string label) => $"<option value=\"{code}\" {(s.NotifCorner == code ? "selected" : "")}>{label}</option>";
+        string DnsOpt(string code, string label) => $"<option value=\"{code}\" {(s.DnsProvider == code ? "selected" : "")}>{label}</option>";
         string ZoomOpt(int z) => $"<option value=\"{z}\" {(s.FontScale == z ? "selected" : "")}>{z}%</option>";
         string chk(bool on) => on ? "checked" : "";
         var html = $@"
@@ -100,6 +101,13 @@ window.parkSetDark=function(d){try{document.documentElement.classList.toggle('da
 <h2>Уведомления</h2>
 <div class='card'>
 <div class='field'><label>Где показывать уведомления сайтов в Парке (не в Windows)</label><select id='notifCorner'>{CornerOpt("bottom-right", "Правый нижний угол")}{CornerOpt("bottom-left", "Левый нижний угол")}{CornerOpt("top-right", "Правый верхний угол")}{CornerOpt("top-left", "Левый верхний угол")}</select><div style='margin-top:10px;display:flex;gap:8px;justify-content:flex-end'><button class='btn' id='notifTest'>Показать тестовое</button><button class='btn' id='notifClear'>Очистить список</button></div><span style='display:block;margin-top:8px;color:var(--mut);font-size:13px;line-height:1.5'>Уведомления собираются в хост Парка. Счетчик непрочитанных виден справа от названия на стартовой странице, клик открывает список.</span></div>
+</div>
+
+<h2>Сеть и DNS</h2>
+<div class='card'>
+<div class='row'><div class='tx'><b>DNS-over-HTTPS (DoH)</b><span>Резолвить адреса сайтов по HTTPS, а не открытым DNS. Запросы браузера тогда не видно провайдеру в открытом виде. Применяется после перезапуска Парка.</span></div><label class='switch'><input type='checkbox' id='dnsSec' {chk(s.DnsSec)}><span class='tr'></span><span class='th'></span></label></div>
+<div class='field'><label>DNS-резолвер (работает, когда DoH включён)</label><select id='dnsProvider'>{DnsOpt("cloudflare", "Cloudflare (1.1.1.1)")}{DnsOpt("yandex", "Яндекс DNS")}{DnsOpt("google", "Google Public DNS")}{DnsOpt("quad9", "Quad9 (9.9.9.9)")}{DnsOpt("custom", "Свой адрес")}</select></div>
+<div class='field'><label>Свой DoH-адрес (RFC 8484, например https://dns.example.net/dns-query{{?dns}})</label><input type='text' id='dnsCustom' value=""{EscapeAttr(s.DnsCustom)}"" placeholder=""https://dns.example.net/dns-query"" autocomplete='off' spellcheck='false'><div style='margin-top:10px;text-align:right'><button class='btn' id='dnsSave'>Сохранить адрес</button></div><span style='display:block;margin-top:8px;color:var(--mut);font-size:13px;line-height:1.5'>Пока Парк закрыт, новые запросы уже пойдут через выбранный резолвер после следующего запуска. Без включённого DoH выше адрес не используется.</span></div>
 </div>
 
 <h2>Защита</h2>
@@ -137,6 +145,9 @@ function _bind(id,ev,fn){{var el=document.getElementById(id); if(el) el.addEvent
 _bind('notifCorner','change',function(){{parkPost({{cmd:'m-notifcorner',val:this.value}});}});
 _bind('notifTest','click',function(){{parkPost({{cmd:'m-notif-test'}});}});
 _bind('notifClear','click',function(){{parkPost({{cmd:'m-notif-clear'}});}});
+_bind('dnsSec','change',function(){{parkPost({{cmd:'m-dnssec',on:this.checked}});}});
+_bind('dnsProvider','change',function(){{parkPost({{cmd:'m-dnsprovider',val:this.value}});}});
+_bind('dnsSave','click',function(){{parkPost({{cmd:'m-dnscustom',text:(document.getElementById('dnsCustom')||{{}}).value||''}});}});
 _bind('blkAds','change',function(){{parkPost({{cmd:'m-blockads',on:this.checked}});}});
 _bind('blkTrk','change',function(){{parkPost({{cmd:'m-blocktrackers',on:this.checked}});}});
 _bind('vtOn','change',function(){{parkPost({{cmd:'m-vt-enabled',on:this.checked}});}});
