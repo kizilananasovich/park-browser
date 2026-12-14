@@ -1,0 +1,93 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}html,body{margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;color:#1F2A24;background:linear-gradient(180deg,#EAF0E2 0%,#F7F9F1 52%,#EAF0E2 100%);min-height:100vh}
+.wrap{max-width:720px;margin:0 auto;padding:44px 20px 40px}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.logo svg{display:block;width:100%;height:100%}
+.logo{width:40px;height:40px;border-radius:10px;background:#23402E;overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
+.brand small{color:#6B7D6E;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.wordmark{display:inline-block;width:.72em;height:.72em;border-radius:.2em;background:#23402E;overflow:hidden;vertical-align:-.08em;margin-right:.06em;flex:0 0 auto}.wordmark svg{display:block;width:100%;height:100%}
+h1{font-weight:300;font-size:52px;line-height:1;margin:4px 0 8px;color:#23402E}
+.sub{color:#6B7D6E;font-size:16px;margin:0 0 24px;line-height:1.5}
+form{display:flex;gap:8px;box-shadow:0 10px 28px rgba(35,64,46,.12);border-radius:999px}
+input{flex:1;min-width:0;padding:15px 19px;border-radius:999px;border:1px solid #D6E0CB;font-size:16px;background:#F7F9F1;color:#1F2A24;outline:none}
+button{padding:13px 20px;border-radius:999px;border:0;background:#23402E;color:#F7F9F1;font-size:15px}
+.label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8A9A8B;margin:28px 0 10px}
+.grid{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:9px 14px;border-radius:999px;background:rgba(247,249,241,.94);border:1px solid #D6E0CB;color:#23402E;text-decoration:none;font-size:14px}
+h2{margin:30px 0 10px;font-size:17px;color:#23402E}
+.card{display:block;background:rgba(247,249,241,.95);border:1px solid #D6E0CB;border-left:4px solid #7FB069;border-radius:14px;padding:13px 15px;margin:8px 0;text-decoration:none;color:#1F2A24}
+.card .t{font-weight:600;word-break:break-word}.u{color:#8A9A8B;font-size:13px;word-break:break-all}
+.tips{display:grid;grid-template-columns:1fr 1fr;gap:0 22px}
+.tip{padding:12px 0;border-top:1px solid #D6E0CB}
+.tip b{display:block;margin-bottom:4px;color:#23402E;font-size:15px}.tip span{color:#6B7D6E;font-size:14px;line-height:1.45}
+.hills{display:block;width:100%;height:150px;margin-top:32px;pointer-events:none}
+@media(max-width:560px){.tips{grid-template-columns:1fr}h1{font-size:44px}}
+body.dark{background:#1E2B23;color:#EAF3E4}body.dark h1,body.dark h2,body.dark .tip b{color:#EAF3E4}body.dark .sub,body.dark .tip span,body.dark .label,body.dark .brand small{color:#A5B4A8}body.dark input,body.dark .card,body.dark .chip{background:#26352A;border-color:#3A4A3E;color:#EAF3E4}body.dark .chip{color:#CFE3C2}body.dark .u{color:#A5B4A8}body.dark button{background:#7FB069;color:#16251A}body.dark .logo{background:#23402E}body.dark .tip{border-top-color:#3A4A3E}
+
+.switch{position:relative;width:46px;height:26px;flex:0 0 auto;cursor:pointer;display:inline-block}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch .tr{position:absolute;inset:0;border-radius:999px;background:#C9D6BE;transition:background .18s}
+.switch .th{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(31,42,36,.25);transition:left .18s ease}
+.switch input:checked~.tr{background:#7FB069}
+.switch input:checked~.th{left:23px}
+button{padding:10px 18px;border-radius:999px;border:1px solid #D6E0CB;background:#F7F9F1;color:#23402E;cursor:pointer;font-size:13.5px;font-weight:600}
+body.dark button{background:#26352A;color:#CFE3C2;border-color:#3A4A3E}
+body.dark textarea,body.dark select{background:#26352A!important;color:#EAF3E4!important;border-color:#3A4A3E!important}
+body.dark textarea:focus,body.dark select:focus{border-color:#5B8C5A;outline:none}
+body.dark option{background:#26352A;color:#EAF3E4}
+</style></head><body>
+<div class="wrap">
+<div class='brand'><div class='logo'><svg width='100%' height='100%' viewBox='0 0 26 26' preserveAspectRatio='none'><path d='M7.2 26.8V5.4h11.6V26.8' fill='none' stroke='#F7F9F1' stroke-width='2.0'/></svg></div><div><small>тихий браузер</small></div></div>
+<h1>Меню <svg class='wordmark' viewBox='0 0 26 26' preserveAspectRatio='none' aria-hidden='true'><path d='M7.2 26.8V5.4h11.6V26.8' fill='none' stroke='#F7F9F1' stroke-width='2.0'/></svg>арка</h1><p class="sub">Настройки живут здесь, на своей странице, - в том же спокойном ритме, что и домашняя.</p>
+<h2>Тропинки</h2>
+<div class="card" style="display:block;padding:6px 18px">
+<div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0;border-top:1px solid #D6E0CB"><div><b>Новая вкладка</b><div class="u">Чистая домашняя страница.</div></div><button onclick="parkBack()">Открыть</button></div>
+<div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0;border-top:1px solid #D6E0CB"><div><b>Закладки и история</b><div class="u">Сохранённые и недавние места.</div></div><button onclick="parkOpen('library')">Смотреть</button></div>
+</div>
+<h2>Защита</h2>
+<div class="card" style="display:block;padding:6px 18px">
+<div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0"><div><b>Блокировать рекламу</b><div class="u">Банки и госуслуги - в исключениях.</div></div><label class="switch"><input type="checkbox" id="blkAds"><span class="tr"></span><span class="th"></span></label></div>
+<div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0;border-top:1px solid #D6E0CB"><div><b>Блокировать трекеры</b><div class="u">Аналитика не ходит за вами.</div></div><label class="switch"><input type="checkbox" id="blkTrk"><span class="tr"></span><span class="th"></span></label></div>
+<div style="padding:12px 0"><div class="u" style="margin-bottom:8px">Свои фильтры - по домену на строку</div><textarea id="filters" style="width:100%;min-height:90px;padding:12px 14px;border-radius:12px;border:1px solid #D6E0CB;background:#F7F9F1;color:#1F2A24;border:1px solid #D6E0CB;font-family:Consolas,monospace"></textarea><div style="text-align:right;margin-top:10px"><button onclick="parkSaveFilters()">Сохранить фильтры</button></div></div>
+</div>
+<h2>Поиск и страна</h2>
+<div class="card" style="display:block;padding:14px 18px">
+<div class="u" style="margin-bottom:8px">Поисковая система</div>
+<select id="engine" style="width:100%;padding:12px 14px;border-radius:12px;border:1px solid #D6E0CB;background:#F7F9F1;color:#1F2A24;border:1px solid #D6E0CB"><option value="https://yandex.ru/search/?text=%s">Яндекс (СНГ)</option><option value="https://www.google.com/search?q=%s">Google</option><option value="https://www.bing.com/search?q=%s">Bing</option><option value="https://duckduckgo.com/?q=%s">DuckDuckGo</option></select>
+<div class="u" style="margin:14px 0 8px">Страна</div>
+<select id="country" style="width:100%;padding:12px 14px;border-radius:12px;border:1px solid #D6E0CB;background:#F7F9F1;color:#1F2A24;border:1px solid #D6E0CB"><option>RU</option><option>KZ</option><option>UZ</option><option>BY</option><option>UA</option><option>AZ</option><option>AM</option><option>GE</option><option>MD</option><option>KG</option><option>TJ</option></select>
+</div>
+<h2>Выглядит и читается</h2>
+<div class="card" style="display:block;padding:6px 18px">
+<div class="row" style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px 0"><div><b>Тёмная хвоя</b><div class="u">Та же тема, что у хрома и домашней страницы.</div></div><label class="switch"><input type="checkbox" id="darkSw"><span class="tr"></span><span class="th"></span></label></div>
+</div>
+<svg class='hills' viewBox='0 0 1440 220' preserveAspectRatio='none' aria-hidden='true'><circle cx='1180' cy='52' r='26' fill='#D9C7A5' opacity='.85'/><path d='M0,120 C240,70 420,128 720,96 C1020,64 1220,110 1440,84 L1440,220 L0,220 Z' fill='#BFD3AE' opacity='.75'/><path d='M0,158 C260,112 520,168 860,132 C1120,104 1300,148 1440,124 L1440,220 L0,220 Z' fill='#7FB069' opacity='.55'/><path d='M0,192 C320,150 640,200 980,168 C1200,148 1340,176 1440,162 L1440,220 L0,220 Z' fill='#23402E'/><path d='M560,220 C640,190 700,196 790,182 C880,168 940,176 1040,164' fill='none' stroke='#D9C7A5' stroke-width='5' stroke-linecap='round' opacity='.9'/><g fill='#23402E' opacity='.9'><path d='M150,178 l14,-44 14,44 z'/><path d='M196,184 l11,-34 11,34 z'/><path d='M1220,166 l15,-48 15,48 z'/></g></svg>
+</div></div>
+<script>
+window.PARK_SET = window.PARK_SET || {};
+function parkSend(o){try{if(window.AndroidBridge)AndroidBridge.postMessage(JSON.stringify(o));}catch(e){}}
+function parkBack(){parkSend({cmd:'m-back'}); if(!window.AndroidBridge){location.href='start.html';}}
+function parkOpen(p){parkSend({cmd:'m-open',val:p});}
+function parkSaveFilters(){parkSend({cmd:'m-savefilters',text:document.getElementById('filters').value});}
+function initFromSet(s){try{
+ document.getElementById('blkAds').checked=!!s.blockAds;
+ document.getElementById('blkTrk').checked=!!s.blockTrackers;
+ document.getElementById('darkSw').checked=!!s.dark;
+ document.getElementById('filters').value=s.filters||'';
+ var e=document.getElementById('engine'); for(var i=0;i<e.options.length;i++) if(e.options[i].value===s.searchTpl) e.selectedIndex=i;
+ var c=document.getElementById('country'); for(var j=0;j<c.options.length;j++) if(c.options[j].value===s.country) c.selectedIndex=j;
+ document.body.classList.toggle('dark', !!s.dark); window.PARK_DARK=!!s.dark;
+}catch(e){}}
+function parkSetDark(d){try{document.body.classList.toggle('dark',!!d);window.PARK_DARK=!!d;var sw=document.getElementById('darkSw');if(sw)sw.checked=!!d;}catch(e){}}
+document.addEventListener('change',function(ev){var id=ev.target&&ev.target.id; if(!id)return;
+ if(id==='blkAds')parkSend({cmd:'m-blockads',on:ev.target.checked});
+ else if(id==='blkTrk')parkSend({cmd:'m-blocktrackers',on:ev.target.checked});
+ else if(id==='darkSw'){parkSetDark(ev.target.checked);parkSend({cmd:'m-dark',on:ev.target.checked});}
+ else if(id==='engine')parkSend({cmd:'m-engine',val:ev.target.value});
+ else if(id==='country')parkSend({cmd:'m-country',val:ev.target.value});
+});
+try{ if(window.PARK_SET && Object.keys(window.PARK_SET).length) initFromSet(window.PARK_SET); }catch(e){}
+</script>
+</body></html>

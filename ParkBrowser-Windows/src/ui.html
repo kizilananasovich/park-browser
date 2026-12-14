@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{
+  --mist:#EAF0E2; --paper:#F7F9F1; --pine:#23402E; --pine2:#2E5340;
+  --moss:#5B8C5A; --leaf:#7FB069; --sand:#D9C7A5; --stone:#8A9A8B;
+  --ink:#1F2A24; --line:#D6E0CB; --panel:#FFFFFF;
+  --shadow:0 4px 16px rgba(31,42,36,.10),0 1px 3px rgba(31,42,36,.07);
+  --shadow-sm:0 1px 4px rgba(31,42,36,.10);
+}
+body.dark{
+  --mist:#222F27; --paper:#1B261F; --pine:#7FB069; --pine2:#8FBC7A;
+  --moss:#5B8C5A; --leaf:#7FB069; --sand:#D9C7A5; --stone:#93AC98;
+  --ink:#E8F0E2; --line:#35473A; --panel:#2A3A2E;
+  --shadow:0 4px 16px rgba(0,0,0,.35); --shadow-sm:0 1px 4px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{
+  font-family:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",sans-serif;
+  /* Transparent: the host WebView2 is raised over the page WebView for menus/dialogs/toasts
+     (BringToFront). With an opaque body/page background that hid the whole page under us.
+     The chrome bars below paint their own --mist/--panel backgrounds, so only the page-sized
+     #pages extent stays see-through. */
+  background:transparent; color:var(--ink); overflow:hidden;
+  display:flex; flex-direction:column; user-select:none;
+}
+#tabbar{
+  display:flex; align-items:flex-end; gap:6px; padding:8px 12px 0 14px;
+  background:var(--mist); flex:0 0 auto; min-height:44px;
+  user-select:none;
+}
+.brand{display:flex;align-items:center;gap:8px;padding:0 10px 8px 2px;flex:0 0 auto;transition:gap .30s cubic-bezier(.4,0,.2,1),padding .30s cubic-bezier(.4,0,.2,1)}
+.brand .mark svg{display:block;width:100%;height:100%}
+.brand .mark{width:26px;height:26px;border-radius:7px;background:#23402E;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;flex:0 0 auto;transition:width .30s cubic-bezier(.4,0,.2,1),height .30s cubic-bezier(.4,0,.2,1),border-radius .30s cubic-bezier(.4,0,.2,1)}
+body.dark .brand .mark{background:#23402E}
+.brand .name{font-size:15px;font-weight:600;letter-spacing:.01em;color:var(--ink);white-space:nowrap;overflow:hidden;max-width:84px;opacity:1;transform:translateX(0);display:flex;align-items:flex-end;transition:max-width .30s cubic-bezier(.4,0,.2,1),opacity .18s ease,transform .30s cubic-bezier(.4,0,.2,1)}
+.wordmark{display:inline-block;width:.78em;height:.78em;border-radius:.2em;background:#23402E;overflow:hidden;vertical-align:-.08em;margin-right:.05em;flex:0 0 auto}
+.wordmark svg{display:block;width:100%;height:100%}
+.brand .mark{cursor:pointer}
+.brand .mark .mark-plus{display:none}
+.brand:hover .mark .mark-p{display:none}
+.brand:hover .mark .mark-plus{display:block}
+.brand:hover .mark{background:#23402E}
+body.brand-compact .brand{gap:0;padding-right:2px}
+body.brand-compact .brand .mark{width:18px;height:18px;border-radius:5px}
+body.brand-compact .brand .name{max-width:0;opacity:0;transform:translateX(-8px)}
+#tabs{display:flex;align-items:flex-end;gap:4px;overflow-x:auto;overflow-y:hidden;flex:1 1 auto;scrollbar-width:none;padding-bottom:0}
+#tabs::-webkit-scrollbar{display:none}
+.tab{
+  display:flex;align-items:center;gap:8px;height:34px;padding:0 6px 0 13px;
+  border-radius:12px 12px 0 0;cursor:pointer;flex:0 0 auto;max-width:212px;min-width:92px;
+  color:var(--stone);font-size:12.5px;position:relative;background:transparent;border:none;border-bottom:none;
+  transition:background .15s ease,color .15s ease;
+}
+.tab:hover{background:rgba(127,176,105,.16)}
+.tab.active{background:var(--panel);color:var(--ink)}
+body.dark .tab.active{background:var(--panel)}
+.tab .fav{width:16px;height:16px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;min-width:16px}
+.tab .fav img{width:16px;height:16px;display:block;border-radius:3px;object-fit:contain}
+.tab .fav .parkmark{width:16px;height:16px;border-radius:4px;background:#23402E;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.tab .fav .parkmark svg{display:block;width:100%;height:100%}
+.tab .fav .globe{color:var(--stone);display:flex}
+.tab .vtsh{flex:0 0 auto;display:none;align-items:center}
+.tab.vt-bad .vtsh{display:flex;color:#E05244}
+.tab.vt-warn .vtsh{display:flex;color:#E0A800}
+.tab.vt-ok .vtsh{display:flex;color:var(--leaf)}
+.tab .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.tab .x{
+  width:18px;height:18px;border-radius:50%;border:none;background:transparent;color:inherit;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;padding:0;opacity:.55;
+}
+.tab .x:hover{background:rgba(31,42,36,.12);opacity:1}
+body.dark .tab .x:hover{background:rgba(255,255,255,.15)}
+#winbtns{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin-bottom:6px}
+.winbtn{width:34px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;box-shadow:var(--shadow-sm);transition:transform .12s ease,background .15s ease,color .15s ease}
+.winbtn:hover{background:var(--mist)}
+.winbtn:active{transform:scale(.93)}
+.winbtn.close:hover{background:#C42B1C;color:#fff;border-color:#C42B1C}
+#toolbar{
+  display:flex;align-items:center;gap:6px;padding:8px 12px 10px 14px;
+  background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  flex:0 0 auto;
+}
+.nbtn{
+  width:36px;height:36px;border-radius:50%;border:1px solid transparent;background:transparent;
+  color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;
+  transition:background .15s ease,transform .12s ease,opacity .15s ease;
+}
+.nbtn:hover{background:rgba(127,176,105,.18)}
+.nbtn:active{transform:scale(.9)}
+.nbtn:disabled{opacity:.28;cursor:default}
+.nbtn:disabled:hover{background:transparent}
+.nbtn.on{color:#C9A03C}
+#addrwrap{
+  flex:1 1 auto;display:flex;align-items:center;gap:8px;height:42px;padding:0 6px 0 16px;
+  background:var(--mist);border:1px solid var(--line);border-radius:999px;
+  transition:border-color .15s ease, box-shadow .15s ease;
+}
+#addrwrap:focus-within{border-color:var(--moss);box-shadow:0 0 0 3px rgba(91,140,90,.18)}
+/* Resize affordance on chrome edges (page area is covered natively by the mouse hook in C#). */
+body.edge-l,body.edge-r{cursor:ew-resize}
+body.edge-t,body.edge-b{cursor:ns-resize}
+body.edge-tl,body.edge-br{cursor:nwse-resize}
+body.edge-tr,body.edge-bl{cursor:nesw-resize}
+#addr{
+  flex:1;min-width:0;border:none;outline:none;background:transparent;color:var(--ink);
+  font-size:14.5px;font-family:inherit;user-select:text;
+}
+#addr::placeholder{color:var(--stone)}
+#go{
+  height:32px;padding:0 18px;border-radius:999px;border:none;cursor:pointer;flex:0 0 auto;
+  background:var(--pine);color:var(--paper);font-size:13.5px;font-weight:600;font-family:inherit;
+  transition:background .15s ease,transform .12s ease,opacity .18s ease,max-width .22s ease,padding .22s ease,margin .22s ease;
+  max-width:120px;opacity:1;overflow:hidden;white-space:nowrap;
+}
+/* Empty address bar: the button disappears completely (collapses, takes no space). */
+#go.hidden{max-width:0;padding-left:0;padding-right:0;margin-left:-8px;opacity:0;pointer-events:none}
+body.dark #go{background:var(--leaf);color:#16251A}
+#go:hover{filter:brightness(1.12)}
+#go:active{transform:scale(.95)}
+/* Small loading scale lives in the status bar (bottom), next to the status text. */
+#statusbar .load{flex:0 0 auto;width:0;opacity:0;height:4px;border-radius:999px;background:rgba(127,176,105,.22);position:relative;overflow:hidden;transition:width .25s ease,opacity .2s ease,margin .25s ease}
+#statusbar .load i{
+  position:absolute;left:-45%;top:0;height:100%;width:45%;border-radius:999px;display:none;
+  background:linear-gradient(90deg,transparent,var(--leaf),var(--pine));
+}
+#statusbar.loading .load{width:96px;opacity:1;margin-right:2px}
+#statusbar.loading .load i{display:block;animation:slide 1.1s ease-in-out infinite}
+@keyframes slide{0%{left:-45%}100%{left:100%}}
+#pages{flex:1 1 auto;position:relative;background:transparent;min-height:120px}
+.page{position:absolute;inset:0;display:none}
+.page.active{display:block}
+#statusbar{
+  flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:5px 16px;
+  font-size:12px;color:var(--stone);background:var(--mist);border-top:1px solid var(--line);
+  min-height:26px;
+}
+#statusbar .dot{width:7px;height:7px;border-radius:50%;background:var(--leaf);flex:0 0 auto}
+/* Cookie counter (left, before status text): emoji sits tight against the number. */
+#cookies{
+  display:none;align-items:center;gap:1px;flex:0 0 auto;line-height:1;
+  font-size:12px;color:var(--stone);user-select:none;
+}
+#cookies.show{display:inline-flex;animation:parkCookieIn .28s cubic-bezier(.2,.9,.3,1.15)}
+#cookies .ce{font-size:12px;line-height:1}
+#cookies .cn{display:inline-block;min-width:1ch;text-align:left;font-weight:700;color:var(--pine);transform-origin:left center}
+body.dark #cookies .cn{color:var(--leaf)}
+#cookies .cn.jump{animation:parkCookieJump .38s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes parkCookieIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes parkCookieJump{0%{transform:translateY(0) scale(1)}35%{transform:translateY(-3px) scale(1.35)}70%{transform:translateY(1px) scale(.94)}100%{transform:none}}
+@media (prefers-reduced-motion: reduce){#cookies.show{animation:none}#cookies .cn.jump{animation:none}}
+#status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0}
+/* Media mini-status (right side): source icon, now playing, transport. */
+#media{
+  display:flex;align-items:center;gap:7px;flex:0 1 auto;min-width:0;max-width:460px;
+  opacity:0;transform:translateY(7px);pointer-events:none;
+  transition:opacity .26s ease,transform .26s cubic-bezier(.2,.9,.3,1.12),max-width .26s ease;
+}
+#media.show{opacity:1;transform:none;pointer-events:auto}
+/* Source capsule: text = where it plays, colors = source accent (set inline by setMedia). */
+#media .mbadge{
+  font-size:10.5px;font-weight:700;letter-spacing:.03em;line-height:1;
+  color:var(--pine);background:rgba(127,176,105,.20);
+  border:1px solid var(--line);border-radius:999px;padding:4px 8px;
+  flex:0 0 auto;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis;
+}
+#media .now{min-width:0;line-height:1.25}
+#media .t{display:block;font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px}
+#media .s{display:block;font-size:11px;color:var(--stone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px}
+#media .acts{display:flex;align-items:center;gap:3px;flex:0 0 auto;margin-left:2px}
+.mbtn{
+  width:26px;height:26px;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--pine);
+  cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;padding:0;
+  transition:background .15s ease,transform .12s ease,opacity .15s ease;
+}
+body.dark .mbtn{color:var(--leaf)}
+.mbtn:hover{background:rgba(127,176,105,.18)}
+.mbtn:active{transform:scale(.9)}
+.mbtn:disabled{opacity:.3;cursor:default}
+.mbtn:disabled:hover{background:transparent}
+.mbtn.main{background:var(--pine);color:var(--paper)}
+body.dark .mbtn.main{background:var(--leaf);color:#16251A}
+.mbtn.main:hover{filter:brightness(1.12)}
+#media .eq{display:none;align-items:flex-end;gap:2px;height:11px;flex:0 0 auto;margin-left:2px}
+#media.playing .eq{display:flex}
+#media .eq i{width:3px;border-radius:2px;background:var(--leaf);height:4px}
+#media.playing .eq i{animation:eqB 0.9s ease-in-out infinite}
+#media.playing .eq i:nth-child(2){animation-delay:.18s}
+#media.playing .eq i:nth-child(3){animation-delay:.36s}
+@keyframes eqB{0%,100%{height:4px}50%{height:11px}}
+@media (prefers-reduced-motion: reduce){#media{transition:none}#media.playing .eq i{animation:none}}
+#media.loading .eq{display:none}
+#media .spin{display:none;width:13px;height:13px;border-radius:50%;border:2px solid rgba(127,176,105,.35);border-top-color:var(--leaf);flex:0 0 auto;margin-left:2px}
+#media.loading .spin{display:block;animation:parkSpin .8s linear infinite}
+@keyframes parkSpin{to{transform:rotate(360deg)}}
+#mediaToggle:disabled{opacity:.55;cursor:default}
+#mediaToggle:disabled:hover{filter:none}
+@media (prefers-reduced-motion: reduce){#media.loading .spin{animation:none}}
+button:focus-visible,input:focus-visible{outline:2px solid var(--moss);outline-offset:2px}
+/* Horizontal contextual menu (opens leftwards from the ... button, one row) */
+#parkMenu{position:fixed;top:58px;right:12px;z-index:80;display:none;align-items:center;gap:4px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow);transform-origin:right center}
+#parkMenu.show{display:flex;animation:parkMenuIn .28s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes parkMenuIn{from{opacity:0;transform:translateX(14px) scale(.96)}to{opacity:1;transform:none}}
+#parkMenu.closing{opacity:0;transform:translateX(10px) scale(.97);transition:opacity .14s ease,transform .14s ease}
+.park-menu-item{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--ink);font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap;transition:background .15s ease,color .15s ease,transform .15s ease}
+.park-menu-item:hover{background:rgba(127,176,105,.18)}
+.park-menu-item:active{transform:scale(.95)}
+.park-menu-item svg{flex:0 0 auto;color:var(--pine)}
+body.dark .park-menu-item svg{color:var(--leaf)}
+.park-menu-item.danger{color:#B42318}
+.park-menu-item.danger svg{color:#B42318}
+body.dark .park-menu-item.danger{color:#FF9A8A}
+body.dark .park-menu-item.danger svg{color:#FF9A8A}
+.park-menu-item.danger:hover{background:rgba(196,43,28,.12)}
+.park-menu-sep{width:1px;height:22px;background:var(--line);flex:0 0 auto}
+@media (prefers-reduced-motion: reduce){#parkMenu.show{animation:none}}
+/* Park dialogs & toasts (replace Chromium permission/script prompts) */
+.park-scrim{position:fixed;inset:0;background:rgba(20,32,24,.42);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:18px;opacity:0;pointer-events:none;transition:opacity .18s ease;z-index:60}
+.park-scrim.show{opacity:1;pointer-events:auto}
+.park-card{width:min(392px,100%);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:20px;box-shadow:0 18px 48px rgba(20,32,24,.28),0 4px 14px rgba(20,32,24,.16);padding:20px 20px 16px;transform:translateY(10px) scale(.98);opacity:0;transition:transform .22s cubic-bezier(.2,.9,.3,1.2),opacity .18s ease}
+.park-scrim.show .park-card{transform:none;opacity:1}
+.park-card h3{margin:0;font-size:16px;font-weight:650;color:var(--ink);line-height:1.35}
+.park-card .site{margin-top:3px;font-size:12.5px;color:var(--stone);word-break:break-all}
+.park-card .msg{margin-top:10px;font-size:14px;line-height:1.5;color:var(--ink);white-space:pre-wrap;word-break:break-word}
+.park-card .req{display:flex;gap:10px;align-items:center;margin-top:14px;padding:11px 12px;border-radius:14px;background:var(--mist);border:1px solid var(--line)}
+.park-card .req .ic{width:32px;height:32px;border-radius:10px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--pine)}
+body.dark .park-card .req .ic{color:var(--leaf)}
+.park-card .req .rt{font-size:13.5px;font-weight:600}
+.park-card .req .rd{font-size:12px;color:var(--stone);margin-top:1px;line-height:1.4}
+.park-card input[type=text],.park-card input[type=password]{width:100%;margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--mist);color:var(--ink);font-size:14px;font-family:inherit;outline:none}
+.park-card input:focus{border-color:var(--moss);box-shadow:0 0 0 3px rgba(91,140,90,.16)}
+.park-card .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.park-btn{height:38px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;justify-content:center;transition:transform .12s ease,filter .15s ease,background .15s ease}
+.park-btn:hover{background:var(--mist)}
+.park-btn:active{transform:scale(.96)}
+.park-btn.primary{background:var(--pine);color:var(--paper);border-color:transparent}
+body.dark .park-btn.primary{background:var(--leaf);color:#16251A}
+.park-btn.primary:hover{filter:brightness(1.12)}
+.park-btn.danger{color:#B42318}
+body.dark .park-btn.danger{color:#FF9A8A}
+#parkToasts{position:fixed;right:16px;bottom:44px;display:flex;flex-direction:column;gap:8px;z-index:70;max-width:min(340px,calc(100vw - 32px));pointer-events:none}
+.park-toast{pointer-events:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(20,32,24,.20),0 3px 10px rgba(20,32,24,.12);padding:12px 14px;display:flex;gap:10px;align-items:flex-start;transform:translateY(10px);opacity:0;transition:transform .24s cubic-bezier(.2,.9,.3,1.15),opacity .18s ease}
+.park-toast.show{transform:none;opacity:1}
+.park-toast .tic{width:28px;height:28px;border-radius:9px;background:var(--mist);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--pine)}
+body.dark .park-toast .tic{color:var(--leaf)}
+.park-toast .tt{font-size:13.5px;font-weight:650;line-height:1.35}
+.park-toast .tm{font-size:12.5px;color:var(--stone);line-height:1.45;margin-top:2px;white-space:pre-wrap}
+.park-toast .tx{margin-left:2px;width:20px;height:20px;border-radius:50%;border:none;background:transparent;color:var(--stone);cursor:pointer;font-size:13px;line-height:1;flex:0 0 auto}
+.park-toast .tx:hover{background:rgba(91,140,90,.14);color:var(--ink)}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<div id="tabbar">
+  <div class="brand" id="brand" title="Новая вкладка (Ctrl+T)">
+    <div class="mark" id="brandMark"><svg class="mark-p" width="100%" height="100%" viewBox="0 0 26 26" preserveAspectRatio="none"><path d="M7.2 26.8V5.4h11.6V26.8" fill="none" stroke="#F7F9F1" stroke-width="2.0"/></svg><svg class="mark-plus" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F7F9F1" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15"/></svg></div>
+    <div class="name">арк</div>
+  </div>
+  <div id="tabs"></div>
+  <div id="winbtns">
+    <button class="winbtn" id="winMin" title="Свернуть"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12h16"/></svg></button>
+    <button class="winbtn" id="winMax" title="Развернуть / восстановить"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="5" y="5" width="14" height="14" rx="2" id="winMaxRect"/></svg></button>
+    <button class="winbtn close" id="winClose" title="Закрыть"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  </div>
+</div>
+
+<div id="toolbar">
+  <button class="nbtn" id="back" title="Назад"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="nbtn" id="fwd" title="Вперёд"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="nbtn" id="reload" title="Обновить (F5)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v5h-5"/></svg></button>
+  <button class="nbtn" id="home" title="Стартовая страница"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0zm.894.211v15M9 3.236v15"/></svg></button>
+  <div id="addrwrap">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#8A9A8B" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="addr" type="text" placeholder="Искать с помощью Яндекс" autocomplete="off" spellcheck="false">
+    <button id="go" class="hidden" tabindex="-1">Идти</button>
+  </div>
+  <button class="nbtn" id="fav" title="В закладки"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path id="favpath" d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8L3.5 9.7l5.9-.9Z" fill="none"/></svg></button>
+  <button class="nbtn" id="menu" title="Меню Парка (⋯)"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
+</div>
+<div id="pages"></div>
+<div id="statusbar"><span class="dot"></span><span class="load"><i></i></span><span id="cookies" title="Cookie этого сайта" aria-hidden="true"><span class="ce">🍪</span><span class="cn" id="cookieCount">0</span></span><span id="status">Готово</span><div id="media" aria-hidden="true"><span class="mbadge" title="Медиа">Медиа</span><span class="now"><span class="t" id="mediaTitle"></span><span class="s" id="mediaSub"></span></span><span class="eq"><i></i><i></i><i></i></span><span class="spin" aria-hidden="true"></span><span class="acts"><button class="mbtn" id="mediaPrev" title="Предыдущий трек" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h2.4v14H7zM19 5.2v13.6L10.2 12z"/></svg></button><button class="mbtn main" id="mediaToggle" title="Пауза / играть"><svg id="mediaToggleIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5h3.6v15H7zM13.4 4.5H17v15h-3.6z"/></svg></button><button class="mbtn" id="mediaNext" title="Следующий трек" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M14.6 5H17v14h-2.4zM5 5.2v13.6L13.8 12z"/></svg></button></span></div></div>
+<div id="parkScrim" class="park-scrim" aria-hidden="true">
+  <div class="park-card" role="dialog" aria-modal="true" aria-labelledby="parkDlgTitle">
+    <h3 id="parkDlgTitle">Запрос сайта</h3>
+    <div class="site" id="parkDlgSite"></div>
+    <div class="msg" id="parkDlgMsg" style="display:none"></div>
+    <div class="req" id="parkDlgReq" style="display:none"><div class="ic" id="parkDlgIcon"></div><div><div class="rt" id="parkDlgReqTitle"></div><div class="rd" id="parkDlgReqDesc"></div></div></div>
+    <input type="text" id="parkDlgInput" style="display:none" autocomplete="off">
+    <input type="text" id="parkDlgUser" style="display:none" placeholder="Имя пользователя" autocomplete="username">
+    <input type="password" id="parkDlgPass" style="display:none" placeholder="Пароль" autocomplete="current-password">
+    <div class="acts" id="parkDlgActs"></div>
+  </div>
+</div>
+<div id="parkToasts"></div>
+<div id="parkMenu" role="menu" aria-hidden="true">
+  <button class="park-menu-item" data-act="downloads" title="Загрузки"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7.5 10L12 14.5 16.5 10M4 19.5h16"/></svg><span>Загрузки</span></button>
+  <button class="park-menu-item" data-act="history" title="История"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 5.5A8.5 8.5 0 1 1 3.6 12M3.5 4.5v4h4M12 8v4.5l3 2"/></svg><span>История</span></button>
+  <button class="park-menu-item" data-act="settings" title="Настройки"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg><span>Настройки</span></button>
+  <div class="park-menu-sep"></div>
+  <button class="park-menu-item danger" data-act="quit" title="Закрыть Парк"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Закрыть Парк</span></button>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const tabsEl=$('tabs'), pagesEl=$('pages'), addr=$('addr');
+let activeId=null;
+const titles={}, favs={}, icons={}, vtsh={};
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function renderFavIcon(on){
+  const p=$('favpath'); if(!p)return;
+  p.setAttribute('fill', on?'currentColor':'none');
+  $('fav').classList.toggle('on', !!on);
+}
+function renderTabs(){
+  tabsEl.innerHTML='';
+  Object.keys(titles).forEach(id=>{
+    const t=document.createElement('div');
+    t.className='tab'+(id===activeId?' active':'');
+    t.dataset.id=id;
+    const tt=titles[id]||'Новая тропа';
+    const fav=favs[id];
+    const icon=icons[id]||'';
+    const PARKMARK='<span class="parkmark"><svg viewBox="0 0 26 26" preserveAspectRatio="none"><path d="M7.2 26.8V5.4h11.6V26.8" fill="none" stroke="#F7F9F1" stroke-width="2.0"/></svg></span>';
+    const GLOBE='<span class="globe"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.3 3.8 5.2 3.8 8.5s-1.3 6.2-3.8 8.5c-2.5-2.3-3.8-5.2-3.8-8.5S9.5 5.8 12 3.5z"/></svg></span>';
+    const iconHtml = icon==='park' ? PARKMARK : (icon ? '<img alt="" src="'+esc(icon)+'">' : GLOBE);
+    const starHtml = fav ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="#C9A03C" style="flex:0 0 auto"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8L3.5 9.7l5.9-.9Z"/></svg>' : '';
+    const vts=vtsh[id]||'';
+    const vtHtml = vts ? '<span class="vtsh" title="'+esc(vts==='bad'?'VirusTotal: опасный сайт':(vts==='warn'?'VirusTotal: есть предупреждения':'VirusTotal: чисто'))+'"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l7.5 3v5.2c0 4.9-3.2 8.7-7.5 10.8C7.7 19.4 4.5 15.6 4.5 10.7V5.5z"/></svg></span>' : '';
+    if(vts==='bad') t.classList.add('vt-bad'); else if(vts==='warn') t.classList.add('vt-warn'); else if(vts==='ok') t.classList.add('vt-ok');
+    t.innerHTML='<span class="fav">'+iconHtml+'</span>'+starHtml+'<span class="t">'+esc(tt)+'</span>'+vtHtml+'<button class="x" title="Закрыть вкладку"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>';
+    t.addEventListener('click',e=>{
+      if(e.target.closest('.x')){ post({cmd:'close',id:id}); return; }
+      post({cmd:'activate',id:id});
+    });
+    t.addEventListener('auxclick',e=>{ if(e.button===1) post({cmd:'close',id:id}); });
+    tabsEl.appendChild(t);
+  });
+  const act=tabsEl.querySelector('.tab.active');
+  if(act) act.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function post(o){ try{ window.chrome.webview.postMessage(JSON.stringify(o)); }catch(e){} }
+function setActive(id){
+  activeId=id;
+  post({cmd:'media-query',id:id});
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active', p.dataset.id===id));
+  renderTabs(); syncNav();
+  // Switching/settling on a tab hands input to the page. Clicks inside the page's own
+  // WebView never blur this field (separate WebView owns the click), so blur it explicitly
+  // here -- otherwise the field keeps keyboard focus (typing lands in the bar after
+  // minimize/restore) and the Go button stays stuck visible.
+  if(document.activeElement===addr){ try{ addr.blur(); }catch(e){} const b=document.body; if(b){ b.tabIndex=-1; try{ b.focus(); }catch(e){} } }
+  _refreshGo();
+}
+function addPage(id){
+  let p=pagesEl.querySelector('[data-id="'+id+'"]');
+  if(p) return p;
+  p=document.createElement('div'); p.className='page'; p.dataset.id=id;
+  pagesEl.appendChild(p); return p;
+}
+function removePage(id){
+  const p=pagesEl.querySelector('[data-id="'+id+'"]'); if(p) p.remove();
+  delete titles[id]; delete favs[id]; delete icons[id]; delete vtsh[id];
+  if(activeId===id) activeId=null;
+  renderTabs();
+}
+function setTitle(id,title){ titles[id]=title||'Новая тропа'; renderTabs(); }
+function setIcon(id,icon){ icons[id]=icon||''; renderTabs(); }
+function setVtShield(id,state){ vtsh[id]=state||''; renderTabs(); }
+function _isAddressText(v){
+  v=(v||'').trim();
+  if(!v) return false;
+  if(v.indexOf('://')>=0) return true;
+  if(v.indexOf(' ')>=0) return false;
+  if(v.indexOf(',')>=0) return false;
+  return v.indexOf('.')>=0;
+}
+function _refreshGo(){
+  const go=$('go'); if(!go) return;
+  const v=addr.value.trim();
+  // The button exists only while the user is actually working in the address bar:
+  // visible only when the field is focused AND holds something to submit.
+  // An unfocused field (including the current page's own URL) shows no button at all.
+  if(!v || document.activeElement!==addr){ go.classList.add('hidden'); go.tabIndex=-1; return; }
+  go.classList.remove('hidden'); go.tabIndex=0;
+  const label=_isAddressText(v)?'Перейти':'Искать';
+  if(go.textContent!==label) go.textContent=label;
+}
+function setAddr(v){ if(document.activeElement!==addr) addr.value=v||''; _refreshGo(); }
+function setSearchHint(name){ addr.placeholder = name ? ('Искать с помощью ' + name) : 'Адрес или запрос'; }
+function setStatus(t){ $('status').textContent=t||''; }
+let _cookieShown=0;
+function setCookies(n){
+  const el=$('cookies'), num=$('cookieCount'); if(!el||!num) return;
+  const count=Math.max(0, parseInt(n,10)||0);
+  if(count<=0){ _cookieShown=0; el.classList.remove('show'); el.setAttribute('aria-hidden','true'); el.title='Cookie этого сайта'; num.textContent='0'; num.classList.remove('jump'); return; }
+  const grew=count>_cookieShown;
+  _cookieShown=count;
+  num.textContent=String(count);
+  el.title='Cookie этого сайта: '+count;
+  el.setAttribute('aria-hidden','false');
+  if(!el.classList.contains('show')){ el.classList.add('show'); }
+  else if(grew){ num.classList.remove('jump'); void num.offsetWidth; num.classList.add('jump'); }
+}
+function setProgress(run){ $('statusbar').classList.toggle('loading',!!run); }
+const PARK_MEDIA_SOURCES={
+  youtube:{label:'YouTube',bg:'#FF0033',fg:'#FFFFFF',bd:'#FF0033',match:s=>s.indexOf('youtube.')>=0||s.indexOf('youtu.be')>=0||s.indexOf('music.youtube')>=0},
+  youtubemusic:{label:'YouTube Music',bg:'#212121',fg:'#FFFFFF',bd:'#212121',match:s=>s.indexOf('music.youtube')>=0},
+  soundcloud:{label:'SoundCloud',bg:'#FF5500',fg:'#FFFFFF',bd:'#FF5500',match:s=>s.indexOf('soundcloud.')>=0},
+  spotify:{label:'Spotify',bg:'#1DB954',fg:'#000000',bd:'#1DB954',match:s=>s.indexOf('open.spotify.')>=0||s.indexOf('spotify.')>=0},
+  rutube:{label:'RuTube',bg:'#1B2A4A',fg:'#FFFFFF',bd:'#1B2A4A',match:s=>s.indexOf('rutube.')>=0},
+  vk:{label:'VK Видео',bg:'#0077FF',fg:'#FFFFFF',bd:'#0077FF',match:s=>s.indexOf('vk.com/video')>=0||s.indexOf('vkvideo')>=0},
+  vkmusic:{label:'VK Музыка',bg:'#0077FF',fg:'#FFFFFF',bd:'#0077FF',match:s=>s.indexOf('vk.com/audio')>=0||s.indexOf('music.vk')>=0},
+  twitch:{label:'Twitch',bg:'#9146FF',fg:'#FFFFFF',bd:'#9146FF',match:s=>s.indexOf('twitch.')>=0},
+  dzen:{label:'Дзен',bg:'#000000',fg:'#FFFFFF',bd:'#000000',match:s=>s.indexOf('dzen.')>=0||s.indexOf('zen.yandex')>=0},
+  okru:{label:'OK Видео',bg:'#EE8208',fg:'#000000',bd:'#EE8208',match:s=>s.indexOf('ok.ru/video')>=0||s.indexOf('odnoklassniki')>=0},
+  vimeo:{label:'Vimeo',bg:'#19B7EA',fg:'#FFFFFF',bd:'#19B7EA',match:s=>s.indexOf('vimeo.')>=0},
+  tiktok:{label:'TikTok',bg:'#000000',fg:'#FFFFFF',bd:'#000000',match:s=>s.indexOf('tiktok.')>=0},
+  yandexmusic:{label:'Яндекс Музыка',bg:'#FFE600',fg:'#000000',bd:'#FFE600',match:s=>s.indexOf('music.yandex')>=0},
+  yandexvideo:{label:'Яндекс Видео',bg:'#000000',fg:'#FFFFFF',bd:'#000000',match:s=>s.indexOf('yandex.ru/video')>=0||s.indexOf('ya.ru/video')>=0||s.indexOf('yandex.ru эфир')>=0},
+  applemusic:{label:'Apple Music',bg:'#FA2D48',fg:'#FFFFFF',bd:'#FA2D48',match:s=>s.indexOf('music.apple.')>=0},
+  deezer:{label:'Deezer',bg:'#A238FF',fg:'#FFFFFF',bd:'#A238FF',match:s=>s.indexOf('deezer.')>=0},
+  tidal:{label:'TIDAL',bg:'#000000',fg:'#FFFFFF',bd:'#000000',match:s=>s.indexOf('tidal.')>=0},
+  bandcamp:{label:'Bandcamp',bg:'#629AA9',fg:'#FFFFFF',bd:'#629AA9',match:s=>s.indexOf('bandcamp.')>=0},
+  twitchlive:{label:'Twitch',bg:'#9146FF',fg:'#FFFFFF',bd:'#9146FF',match:s=>s.indexOf('twitch.')>=0},
+  mixcloud:{label:'Mixcloud',bg:'#5000FF',fg:'#FFFFFF',bd:'#5000FF',match:s=>s.indexOf('mixcloud.')>=0},
+  audiomack:{label:'Audiomack',bg:'#FFA200',fg:'#000000',bd:'#FFA200',match:s=>s.indexOf('audiomack.')>=0}
+};
+function parkMediaSourceInfo(url){
+  const s=String(url||'').toLowerCase();
+  // Music-first hosts win over generic video checks (YouTube Music before YouTube).
+  const order=['youtubemusic','youtube','soundcloud','spotify','yandexmusic','yandexvideo','rutube','vk','vkmusic','twitch','dzen','okru','vimeo','tiktok','applemusic','deezer','tidal','bandcamp','mixcloud','audiomack'];
+  for(let i=0;i<order.length;i++){ const k=order[i]; const v=PARK_MEDIA_SOURCES[k]; if(v && v.match(s)) return {key:k,label:v.label,bg:v.bg,fg:v.fg,bd:v.bd}; }
+  return null;
+}
+let _mediaState=null;
+function setMedia(m){
+  const el=$('media'); if(!el) return;
+  // Background-only control: never show it while its owner tab is the active one.
+  if(!m || m.has===false || (m.tabId && m.tabId===activeId)){ _mediaState=null; el.classList.remove('show','playing','loading'); el.setAttribute('aria-hidden','true'); return; }
+  _mediaState=m;
+  const loading=(m.state==='loading') || !!m.loading;
+  const playing=!loading && !!m.playing;
+  const info=parkMediaSourceInfo(m.url||m.host||'');
+  const isMusic=(m.kind==='music');
+  const mb=document.querySelector('#media .mbadge');
+  if(mb){
+    let label,bg,fg,bd,titleText;
+    if(info){
+      label=info.label; bg=info.bg; fg=info.fg; bd=info.bd;
+      titleText=label + (m.host ? ' - ' + m.host : '');
+    } else if(m.kind==='music'){
+      label='Музыка'; bg='rgba(127,176,105,.20)'; fg='var(--pine)'; bd='var(--line)'; titleText='Музыка' + (m.host ? ' - ' + m.host : '');
+    } else if(m.kind==='video'){
+      label='Видео'; bg='rgba(127,176,105,.20)'; fg='var(--pine)'; bd='var(--line)'; titleText='Видео' + (m.host ? ' - ' + m.host : '');
+    } else {
+      label='Медиа'; bg='rgba(127,176,105,.20)'; fg='var(--pine)'; bd='var(--line)'; titleText='Медиа' + (m.host ? ' - ' + m.host : '');
+    }
+    mb.textContent=label;
+    mb.title=titleText;
+    mb.style.background=bg;
+    mb.style.color=fg;
+    mb.style.borderColor=bd;
+    mb.dataset.source=info?info.key:'generic';
+  }
+  $('mediaTitle').textContent=m.title||(info?info.label:'Медиа');
+  $('mediaTitle').title=m.title||'';
+  const subEl=$('mediaSub');
+  const subText=loading?'Загрузка…':(m.sub||'');
+  subEl.textContent=subText;
+  subEl.title=m.sub||'';
+  subEl.style.display=subText?'block':'none';
+  $('mediaPrev').style.display=(isMusic && m.prev && !loading)?'flex':'none';
+  $('mediaNext').style.display=(isMusic && m.next && !loading)?'flex':'none';
+  $('mediaToggle').disabled=loading || (m.toggle===false);
+  $('mediaToggle').title=loading?'Загрузка…':(playing?'Пауза':'Играть');
+  const ic=$('mediaToggleIcon'); if(ic) ic.innerHTML=loading?'':'<path d="M7 4.8v14.4L19 12z"/>';
+  if(ic && !loading) ic.innerHTML=playing?'<path d="M7 4.5h3.6v15H7zM13.4 4.5H17v15h-3.6z"/>':'<path d="M7 4.8v14.4L19 12z"/>';
+  el.classList.add('show');
+  el.classList.toggle('playing',playing);
+  el.classList.toggle('loading',loading);
+  el.setAttribute('aria-hidden','false');
+}
+function mediaCmd(a){ if(_mediaState) post({cmd:'media-'+a,id:_mediaState.tabId||activeId}); }
+$('mediaToggle').onclick=()=>mediaCmd('toggle');
+$('mediaPrev').onclick=()=>mediaCmd('prev');
+$('mediaNext').onclick=()=>mediaCmd('next');
+function setFav(on){ renderFavIcon(!!on); }
+function setDark(d){ document.body.classList.toggle('dark',!!d); }
+function setWindowMaximized(m){ const r=$('winMaxRect'); if(r){ r.setAttribute('x', m?'7':'5'); r.setAttribute('y', m?'7':'5'); r.setAttribute('width', m?'10':'14'); r.setAttribute('height', m?'10':'14'); } }
+function navState(canBack,canFwd){ $('back').disabled=!canBack; $('fwd').disabled=!canFwd; }
+const PARK_ICONS={
+ geolocation:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
+ camera:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3v10H4z"/><circle cx="12" cy="13" r="3.2"/></svg>',
+ microphone:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
+ notifications:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2.5h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg>',
+ clipboard:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="4.5" width="10" height="17" rx="2"/><path d="M9.5 4.5a2.5 2.5 0 0 1 5 0M10 11h4M10 15h4"/></svg>',
+ shield:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5"/><circle cx="12" cy="15.8" r=".6" fill="currentColor"/></svg>',
+ check:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5L19.5 7"/></svg>',
+ info:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".6" fill="currentColor"/></svg>',
+ warn:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4L2.8 20h18.4z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>'
+};
+let _parkDlgResolveId=null;
+function _parkDlgFinish(decision,value,user,pass){
+  const id=_parkDlgResolveId; _parkDlgResolveId=null;
+  $('parkScrim').classList.remove('show'); $('parkScrim').setAttribute('aria-hidden','true');
+  if(id) post({cmd:'perm-resolve',id:id,val:decision,text:value||'',user:user||'',pass:pass||''});
+}
+function showParkDialog(o){
+  o=o||{};
+  _parkDlgResolveId=o.id||null;
+  $('parkDlgTitle').textContent=o.title||'Парк';
+  const site=o.site||''; $('parkDlgSite').textContent=site; $('parkDlgSite').style.display=site?'block':'none';
+  const msg=o.message||''; $('parkDlgMsg').textContent=msg; $('parkDlgMsg').style.display=msg?'block':'none';
+  const req=o.reqTitle||''; $('parkDlgReq').style.display=req?'flex':'none';
+  if(req){ $('parkDlgReqTitle').textContent=req; $('parkDlgReqDesc').textContent=o.reqDesc||''; $('parkDlgIcon').innerHTML=PARK_ICONS[o.icon]||PARK_ICONS.shield; }
+  const inp=$('parkDlgInput'); inp.style.display=o.input?'block':'none'; inp.value=o.defaultText||''; inp.placeholder=o.inputPlaceholder||'';
+  const us=$('parkDlgUser'), ps=$('parkDlgPass');
+  const isAuth=!!o.auth; us.style.display=isAuth?'block':'none'; ps.style.display=isAuth?'block':'none'; us.value=''; ps.value='';
+  const acts=$('parkDlgActs'); acts.innerHTML='';
+  (o.buttons||[]).forEach(b=>{
+    const btn=document.createElement('button'); btn.className='park-btn'+(b.primary?' primary':'')+(b.danger?' danger':''); btn.textContent=b.label;
+    btn.onclick=()=>{
+      const v=o.input?inp.value:(o.defaultText||'');
+      _parkDlgFinish(b.decision||'', isAuth?'':v, isAuth?us.value:'', isAuth?ps.value:'');
+    };
+    acts.appendChild(btn);
+  });
+  const scrim=$('parkScrim'); scrim.classList.add('show'); scrim.setAttribute('aria-hidden','false');
+  requestAnimationFrame(()=>{ const f=isAuth?us:(o.input?inp:acts.querySelector('.primary')||acts.querySelector('button')); if(f){ try{f.focus();}catch(e){} if(o.input||isAuth){try{f.select&&f.select();}catch(e){}} } });
+}
+$('parkScrim').addEventListener('mousedown',e=>{ if(e.target===$('parkScrim') && _parkDlgResolveId) _parkDlgFinish('deny'); });
+document.addEventListener('keydown',e=>{
+  if(!$('parkScrim').classList.contains('show')) return;
+  if(e.key==='Escape'){ e.preventDefault(); _parkDlgFinish('deny'); }
+  if(e.key==='Enter'){ const p=$('parkDlgActs').querySelector('.primary'); if(p){ e.preventDefault(); p.click(); } }
+},true);
+function showParkToast(o){
+  o=o||{};
+  const box=$('parkToasts'); if(!box) return;
+  const el=document.createElement('div'); el.className='park-toast';
+  const ic=o.icon==='warn'?PARK_ICONS.warn:(o.icon==='check'?PARK_ICONS.check:PARK_ICONS.info);
+  el.innerHTML='<div class="tic">'+ic+'</div><div style="flex:1;min-width:0"><div class="tt"></div><div class="tm" style="display:none"></div></div><button class="tx" title="Закрыть">×</button>';
+  el.querySelector('.tt').textContent=o.title||'Парк';
+  const tm=el.querySelector('.tm'); if(o.message){tm.textContent=o.message; tm.style.display='block';}
+  const close=()=>{ el.classList.remove('show'); setTimeout(()=>{ el.remove(); },220); };
+  el.querySelector('.tx').onclick=close;
+  box.appendChild(el);
+  requestAnimationFrame(()=>el.classList.add('show'));
+  setTimeout(close, o.ms||4200);
+  while(box.children.length>3) box.firstChild.remove();
+}
+function setBrandCompact(c){ document.body.classList.toggle('brand-compact',!!c); }
+function syncNav(){ if(activeId) post({cmd:'navstate',id:activeId}); }
+function nav(cmd){ post({cmd:cmd,id:activeId}); }
+$('back').onclick=()=>nav('back');
+$('fwd').onclick=()=>nav('fwd');
+$('reload').onclick=()=>nav('reload');
+$('home').onclick=()=>nav('home');
+$('fav').onclick=()=>nav('fav');
+let _parkMenuOpen=false,_parkMenuCloseTimer=null;
+function parkMenuStagger(m){ m.querySelectorAll('.park-menu-item').forEach((el,i)=>{ el.style.animation='none'; void el.offsetWidth; el.style.animation='parkMenuIn .30s cubic-bezier(.2,.9,.3,1.15) '+(i*45)+'ms both'; }); }
+function parkMenuOpen(){
+  const m=$('parkMenu'); if(!m) return;
+  clearTimeout(_parkMenuCloseTimer);
+  m.classList.remove('closing');
+  const r=$('menu').getBoundingClientRect();
+  m.style.top=(r.bottom+8)+'px';
+  m.style.right=Math.max(8, innerWidth-r.right-2)+'px';
+  m.classList.add('show'); m.setAttribute('aria-hidden','false');
+  parkMenuStagger(m); _parkMenuOpen=true;
+}
+function parkMenuClose(fast){
+  const m=$('parkMenu'); if(!m || !_parkMenuOpen) return;
+  _parkMenuOpen=false;
+  m.setAttribute('aria-hidden','true');
+  if(fast){ m.classList.remove('show'); return; }
+  m.classList.add('closing');
+  clearTimeout(_parkMenuCloseTimer);
+  _parkMenuCloseTimer=setTimeout(()=>{ m.classList.remove('show'); m.classList.remove('closing'); m.querySelectorAll('.park-menu-item').forEach(el=>el.style.animation=''); },150);
+}
+function parkMenuToggle(){ _parkMenuOpen?parkMenuClose(false):parkMenuOpen(); }
+$('menu').onclick=e=>{ e.stopPropagation(); post({cmd:_parkMenuOpen?'menu-lower':'menu-raise'}); parkMenuToggle(); };
+document.querySelectorAll('#parkMenu .park-menu-item').forEach(btn=>{
+  btn.addEventListener('click',e=>{
+    e.stopPropagation();
+    const act=btn.dataset.act;
+    parkMenuClose(true);
+    post({cmd:'menu-lower'});
+    if(act==='quit') post({cmd:'win-close'});
+    else if(act==='downloads') post({cmd:'open-downloads'});
+    else if(act==='history') post({cmd:'open-history'});
+    else if(act==='settings') nav('menu');
+  });
+});
+document.addEventListener('mousedown',e=>{
+  if(!_parkMenuOpen) return;
+  const t=e.target;
+  if(t.closest('#parkMenu') || t.closest('#menu')) return;
+  post({cmd:'menu-lower'}); parkMenuClose(false);
+},true);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && _parkMenuOpen){ post({cmd:'menu-lower'}); parkMenuClose(false); }
+},true);
+window.addEventListener('resize',()=>{ if(_parkMenuOpen) parkMenuClose(true); });
+const _bm=$('brand'); if(_bm){ _bm.addEventListener('click',()=>nav('newtab')); }
+// Drag by the whole header: empty areas of tabbar/toolbar/statusbar (NOT over buttons/tabs/address field/logo).
+// A fresh mousedown ALWAYS re-arms the drag, even if the previous mouseup never reached the page:
+// after a system move (WM_NCLBUTTONDOWN) the OS owns the capture, so the mouseup that ends the move
+// can be swallowed by Windows/Chromium -- that was the "works every other time" bug (stale _dragArmed).
+let _dragArmed=false,_dragStarted=false,_dragX=0,_dragY=0,_suppressClick=false,_dragAt=0,_suppressUntil=0,_edgePressed='';
+// Native edge resize from JS: pointerdown within 8px of any window edge starts a sizing
+// drag in C# (same mechanism as DragWindow but WM_NCLBUTTONDOWN with HT*LEFT/RIGHT/...).
+// This is needed because the host WebView2 child consumes WM_NCHITTEST itself - neither the
+// Form nor a NativeWindow subclass on the child ever sees edge hits. JS sees the pointer
+// first and can hand the gesture to the OS sizing loop, exactly like a framed window.
+// Hover cursor for window edges over chrome. (Over the page area the native LL mouse hook
+// in C# sets the real OS cursor - JS never sees those moves.)
+let _edgeClass='';
+function _edgeHoverCls(x,y){
+  const w=innerWidth,h=innerHeight,B=8;
+  const l=x<B, r=x>=w-B, t=y<B, b=y>=h-B;
+  if(t&&l) return 'edge-tl'; if(t&&r) return 'edge-tr';
+  if(b&&l) return 'edge-bl'; if(b&&r) return 'edge-br';
+  if(l) return 'edge-l'; if(r) return 'edge-r'; if(t) return 'edge-t'; if(b) return 'edge-b';
+  return '';
+}
+document.addEventListener('mousemove',e=>{
+  const c=_edgeHoverCls(e.clientX,e.clientY);
+  if(c===_edgeClass) return;
+  if(_edgeClass) document.body.classList.remove(_edgeClass);
+  _edgeClass=c;
+  if(c) document.body.classList.add(c);
+},true);
+function _edgeHit(x,y){
+  const w=innerWidth, h=innerHeight, B=8;
+  const l=x<B, r=x>=w-B, t=y<B, b=y>=h-B;
+  if(t&&l) return 'topleft'; if(t&&r) return 'topright';
+  if(b&&l) return 'bottomleft'; if(b&&r) return 'bottomright';
+  if(l) return 'left'; if(r) return 'right'; if(t) return 'top'; if(b) return 'bottom';
+  return '';
+}
+document.addEventListener('pointerdown',e=>{
+  if(e.button!==0 || e.pointerType==='touch') return;
+  const t=e.target;
+  if(t.closest && t.closest('input,textarea,select')) return;
+  _edgePressed = _edgeHit(e.clientX,e.clientY) || '';
+},true);
+function _isDragSpot(t){
+  if(!t || !t.closest) return false;
+  if(t.closest('button,input,textarea,select,a,.tab,#brandMark,.park-scrim,.park-card,#addrwrap,#parkMenu,#media')) return false;
+  return !!t.closest('#tabbar,#toolbar,#statusbar');
+}
+document.addEventListener('mousedown',e=>{
+  if(e.button!==0) return;
+  // Clicking chrome outside the address field ends editing there (tabs, buttons, drag spots).
+  const _t=e.target;
+  if(!(_t.closest && _t.closest('#addrwrap')) && document.activeElement===addr){ try{ addr.blur(); }catch(err){} _refreshGo(); }
+  _dragArmed=false; _dragStarted=false; _suppressClick=false; // drop any stale state from a swallowed mouseup
+  if(!_isDragSpot(e.target)) return;
+  _dragArmed=true; _dragX=e.clientX; _dragY=e.clientY; _dragAt=Date.now();
+},true);
+// Start the OS caption drag IMMEDIATELY on button-down: DefWindowProc's modal move loop
+// requires the press to still be in flight when WM_NCLBUTTONDOWN(HT_CAPTION) is sent.
+// Posting it later (after a mousemove threshold) races the button state and the loop
+// exits instantly - this was the "header no longer drags" regression.
+document.addEventListener('pointerdown',e=>{
+  if(e.button!==0 || e.pointerType==='touch') return;
+  if(_edgePressed){ _dragStarted=true; _suppressClick=true; _suppressUntil=Date.now()+1500; post({cmd:'win-resize',val:_edgePressed}); return; }
+  // Decide HERE, from the event itself (no cross-event state): mousedown arming races
+  // pointerdown ordering in Chromium and silently ate every header drag.
+  if(!_isDragSpot(e.target)) return;
+  if(_dragStarted) return;
+  _dragStarted=true; _suppressClick=true; _suppressUntil=Date.now()+1500;
+  post({cmd:'win-drag'});
+},true);
+// _dragEnd: clears drag state on release. It MUST exist - mouseup/blur listeners below
+// reference it by name at registration time (a missing function kills the whole script
+// block that follows, which is how header dragging silently broke).
+function _dragEnd(){
+  _dragArmed=false; _dragStarted=false; _edgePressed='';
+  if(_suppressClick) setTimeout(()=>{_suppressClick=false;},350);
+}
+document.addEventListener('mouseup',_dragEnd,true);
+window.addEventListener('blur',()=>{ _dragEnd(); if(document.activeElement===addr){ try{ addr.blur(); }catch(e){} } _refreshGo(); });
+document.addEventListener('click',e=>{
+  if(_suppressClick || Date.now()<_suppressUntil){ e.preventDefault(); e.stopPropagation(); }
+},true);
+document.addEventListener('dblclick',e=>{
+  const t=e.target;
+  if(t.closest('button,input,textarea,select,a,.tab,.park-card')) return;
+  if(t.closest('#tabbar,#toolbar') && !t.closest('#parkMenu')) post({cmd:'win-max'});
+});
+$('winMin').onclick=()=>post({cmd:'win-min'});
+$('winMax').onclick=()=>post({cmd:'win-max'});
+$('winClose').onclick=()=>post({cmd:'win-close'});
+$('go').onclick=()=>{ const v=addr.value.trim(); if(v) post({cmd:'goto',id:activeId,text:v}); };
+addr.addEventListener('focus',_refreshGo);
+addr.addEventListener('blur',_refreshGo);
+addr.addEventListener('input',_refreshGo);
+addr.addEventListener('paste',()=>{ setTimeout(_refreshGo,0); });
+addr.addEventListener('change',_refreshGo);
+_refreshGo();
+addr.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); const v=addr.value.trim(); if(v) post({cmd:'goto',id:activeId,text:v}); } });
+addr.addEventListener('keydown',e=>{
+  if(e.key==='Enter'){ e.preventDefault(); const v=addr.value.trim(); if(v) post({cmd:'goto',id:activeId,text:v}); }
+  if(e.key==='Escape'){ addr.blur(); }
+});
+document.addEventListener('keydown',e=>{
+  const mod=e.ctrlKey||e.metaKey;
+  if(mod && e.key.toLowerCase()==='t'){ e.preventDefault(); nav('newtab'); }
+  if(mod && e.key.toLowerCase()==='w'){ e.preventDefault(); nav('closeactive'); }
+  if(mod && e.key.toLowerCase()==='l'){ e.preventDefault(); addr.focus(); addr.select(); }
+  if(e.key==='F5'){ e.preventDefault(); nav('reload'); }
+  if(e.key==='F6'){ e.preventDefault(); addr.focus(); addr.select(); }
+});
+function dropAddrFocus(){ if(document.activeElement===addr){ try{ addr.blur(); }catch(e){} } _refreshGo(); }
+function focusAddr(){ try{ addr.focus(); addr.select(); }catch(e){} _refreshGo(); }
+window.parkUI={addPage,setActive,removePage,setTitle,setAddr,setSearchHint,setStatus,setProgress,setFav,setDark,navState,setBrandCompact,showParkDialog,showParkToast,setWindowMaximized,dropAddrFocus,focusAddr,setIcon,setVtShield,setMedia,setCookies};
+</script>
+</body></html>

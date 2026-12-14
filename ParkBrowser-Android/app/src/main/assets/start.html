@@ -1,0 +1,60 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}html,body{margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;color:#1F2A24;background:linear-gradient(180deg,#EAF0E2 0%,#F7F9F1 52%,#EAF0E2 100%);min-height:100vh}
+.wrap{max-width:720px;margin:0 auto;padding:44px 20px 40px}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.logo svg{display:block;width:100%;height:100%}
+.logo{width:40px;height:40px;border-radius:10px;background:#23402E;overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
+.brand small{color:#6B7D6E;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.wordmark{display:inline-block;width:.72em;height:.72em;border-radius:.2em;background:#23402E;overflow:hidden;vertical-align:-.08em;margin-right:.06em;flex:0 0 auto}.wordmark svg{display:block;width:100%;height:100%}
+h1{font-weight:300;font-size:52px;line-height:1;margin:4px 0 8px;color:#23402E}
+.sub{color:#6B7D6E;font-size:16px;margin:0 0 24px;line-height:1.5}
+.label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8A9A8B;margin:28px 0 10px}
+.grid{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:9px 14px;border-radius:999px;background:rgba(247,249,241,.94);border:1px solid #D6E0CB;color:#23402E;text-decoration:none;font-size:14px}
+h2{margin:30px 0 10px;font-size:17px;color:#23402E}
+.card{display:block;background:rgba(247,249,241,.95);border:1px solid #D6E0CB;border-left:4px solid #7FB069;border-radius:14px;padding:13px 15px;margin:8px 0;text-decoration:none;color:#1F2A24}
+.card .t{font-weight:600;word-break:break-word}.u{color:#8A9A8B;font-size:13px;word-break:break-all}
+.tips{display:grid;grid-template-columns:1fr 1fr;gap:0 22px}
+.tip{padding:12px 0;border-top:1px solid #D6E0CB}
+.tip b{display:block;margin-bottom:4px;color:#23402E;font-size:15px}.tip span{color:#6B7D6E;font-size:14px;line-height:1.45}
+.hills{display:block;width:100%;height:150px;margin-top:32px;pointer-events:none}
+@media(max-width:560px){.tips{grid-template-columns:1fr}h1{font-size:44px}}
+body.dark{background:#1E2B23;color:#EAF3E4}body.dark h1,body.dark h2,body.dark .tip b{color:#EAF3E4}body.dark .sub,body.dark .tip span,body.dark .label,body.dark .brand small{color:#A5B4A8}body.dark .card,body.dark .chip{background:#26352A;border-color:#3A4A3E;color:#EAF3E4}body.dark .chip{color:#CFE3C2}body.dark .u{color:#A5B4A8}body.dark .logo{background:#23402E}body.dark .tip{border-top-color:#3A4A3E}
+</style></head><body>
+<div class="wrap">
+<h1><svg class='wordmark' viewBox='0 0 26 26' preserveAspectRatio='none' aria-hidden='true'><path d='M7.2 26.8V5.4h11.6V26.8' fill='none' stroke='#F7F9F1' stroke-width='2.0'/></svg>арк</h1><p class="sub">Прогулки по вебу без шума</p>
+<div class="label">Частые тропы</div>
+<div class="grid" id="freqGrid"><p class="u" style="color:#8A9A8B">Самое время прогуляться по интернету!</p></div>
+<div class="label" id="bmsLabel" style="display:none">Закладки</div><div class="grid" id="bms"></div>
+<h2>Недавние тропы</h2><div id="rec"></div>
+<h2>Спокойно и без шума</h2><div class="tips">
+<div class="tip"><b>Без рекламы</b><span>Баннеры и трекеры отрезаются на уровне запросов; банки и госуслуги в исключениях.</span></div>
+<div class="tip"><b>Перевод по запросу</b><span>RU ↔ KZ, UZ, UK, EN - только когда попросите; формы не трогаем.</span></div>
+<div class="tip"><b>Слабые сети</b><span>Докачка и черновики форм; Lite-режим только текст.</span></div>
+<div class="tip"><b>Приватность</b><span>Passkeys и предупреждения о фишинге на вашем языке.</span></div>
+<svg class='hills' viewBox='0 0 1440 220' preserveAspectRatio='none' aria-hidden='true'><circle cx='1180' cy='52' r='26' fill='#D9C7A5' opacity='.85'/><path d='M0,120 C240,70 420,128 720,96 C1020,64 1220,110 1440,84 L1440,220 L0,220 Z' fill='#BFD3AE' opacity='.75'/><path d='M0,158 C260,112 520,168 860,132 C1120,104 1300,148 1440,124 L1440,220 L0,220 Z' fill='#7FB069' opacity='.55'/><path d='M0,192 C320,150 640,200 980,168 C1200,148 1340,176 1440,162 L1440,220 L0,220 Z' fill='#23402E'/><path d='M560,220 C640,190 700,196 790,182 C880,168 940,176 1040,164' fill='none' stroke='#D9C7A5' stroke-width='5' stroke-linecap='round' opacity='.9'/><g fill='#23402E' opacity='.9'><path d='M150,178 l14,-44 14,44 z'/><path d='M196,184 l11,-34 11,34 z'/><path d='M1220,166 l15,-48 15,48 z'/></g></svg>
+</div></div>
+<script>
+window.parkSetDark=function(d){try{document.body.classList.toggle('dark',!!d);window.PARK_DARK=!!d;}catch(e){}};
+function hostOf(u){try{return new URL(u).hostname.toLowerCase();}catch(e){return '';}}
+function renderFreq(r){
+ var fg=document.getElementById('freqGrid'); if(!fg) return;
+ var counts={};
+ (r||[]).forEach(function(x){ if(!x||!x.url) return; if(/^(file:|park:|data:)/i.test(x.url)||x.url.indexOf('park.local')>=0) return; var h=hostOf(x.url); if(!h) return; if(!counts[h]) counts[h]={n:0,url:x.url,title:x.title||h}; counts[h].n++; });
+ var top=Object.keys(counts).map(function(h){return {host:h,n:counts[h].n,url:counts[h].url,title:counts[h].title};}).sort(function(a,b){return b.n-a.n || (a.host<b.host?-1:1);}).slice(0,6);
+ if(top.length<3){ fg.innerHTML='<p class="u" style="color:#8A9A8B">Самое время прогуляться по интернету!</p>'; return; }
+ fg.innerHTML=top.map(function(x){return '<a class="chip" href="'+x.url+'">'+x.title+'</a>';}).join('');
+}
+function renderPark(){try{
+ document.body.classList.toggle('dark', !!window.PARK_DARK);
+ var b=JSON.parse(localStorage.getItem('park_bms')||window.PARK_BMS||'[]');
+ var be=document.getElementById('bms');var bl=document.getElementById('bmsLabel');
+ if(b.length){bl.style.display='block';be.innerHTML=b.map(x=>'<a class="chip" href="'+x.url+'">'+x.title+'</a>').join('');}
+ var r=JSON.parse(localStorage.getItem('park_hist')||window.PARK_HIST||'[]');
+ renderFreq(r);
+ var re=document.getElementById('rec');re.innerHTML=r.length?r.map(x=>'<a class="card" href="'+x.url+'"><div class="t">'+x.title+'</div><div class="u">'+x.url+'</div></a>').join(''):'<p style="color:#8A9A8B">Пока пусто - откройте первую страницу, и она появится здесь.</p>';
+}catch(e){}}
+renderPark();
+</script></body></html>

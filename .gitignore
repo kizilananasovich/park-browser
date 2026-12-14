@@ -1,0 +1,51 @@
+# Build outputs
+ParkBrowser-Windows/dist*/
+ParkBrowser-Windows/release/
+ParkBrowser-Windows/src/bin/
+ParkBrowser-Windows/src/obj/
+ParkBrowser-Android/ParkBrowser.apk
+ParkBrowser-Android/release/
+build/
+release/
+*.user
+
+# IDE / OS
+.vs/
+.idea/
+*.suo
+*.userosscache
+Thumbs.db
+Desktop.ini
+
+# Local tooling caches & dumps (never commit)
+AppData/
+Microsoft/
+NuGet/
+.android/
+npm-cache/
+/ParkBrowser/
+.unsloth_sandbox_remap.json
+
+# Screenshots / scratch (handoff at release time stays local)
+fin*.jpg
+fs*.jpg
+hd*.jpg
+hd*.png
+wa*.jpg
+history-backup.json
+handoff-park-browser.md
+scroll_test.html
+ui_check.js
+cdp_*.js
+probe_*.js
+test_*.js
+*.log
+
+# Secrets
+*.keystore
+*.jks
+keystore.properties
+
+# GH CLI / signing sidecars
+GitHub CLI/
+*.idsig
