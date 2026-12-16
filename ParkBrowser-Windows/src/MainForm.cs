@@ -33,7 +33,8 @@ public partial class MainForm : Form
         UiJs($"window.parkUI.setBrandCompact({compact.ToString().ToLowerInvariant()});");
     }
     private sealed class TabState { public string Id=""; public WebView2 View=null!; public CoreWebView2? Core; public string MediaJson=""; public long MediaSeq; public int CookieCount; public bool CookiePolling; public string CookieHost=""; public string CertProblem=""; public string Host=""; }
-    private sealed class UiCmd { public string cmd=""; public string? id; public string? text; public string? val; public string? user; public string? pass; public string? day; public bool on; }
+    private sealed class UiCmd { public string cmd=""; public string? id; public string? text; public string? val; public string? user; public string? pass; public string? day; public bool on; public List<CaptionZone>? zones; }
+    private sealed class CaptionZone { public int x0; public int x1; public int y0; public int y1; }
     // ---- Park dialogs (replace Chromium permission / script / auth prompts) ----
     private sealed class PendingDialog
     {
@@ -475,6 +476,26 @@ private void PushTabHost(string? id)
     }
     private HostHitTestWindow _hostHit = null!; // created in BuildUi once the form exists
     private bool FromChildHitTest;
+    private readonly List<CaptionZone> _captionZones = new();
+    private long _captionZonesTicks;
+    private bool IsCaptionPoint(Point pt)
+    {
+        try {
+            // Once the UI has reported caption zones they stay authoritative
+            // until replaced. Falling back to a blanket 44px caption strip
+            // after a timeout steals clicks from tabs and fold cards that
+            // live inside that strip, so the fallback only applies before
+            // the first report ever arrives.
+            if (_captionZonesTicks == 0) return pt.Y >= 0 && pt.Y < 44;
+            if (_captionZones.Count == 0) return false;
+            for (int i = 0; i < _captionZones.Count; i++)
+            {
+                var z = _captionZones[i];
+                if (pt.X >= z.x0 && pt.X < z.x1 && pt.Y >= z.y0 && pt.Y < z.y1) return true;
+            }
+        } catch { }
+        return false;
+    }
     private int HitTestClient(Point pt)
     {
         try {
@@ -487,7 +508,7 @@ private void PushTabHost(string? id)
                 if (b && l) return HTBOTTOMLEFT; if (b && r) return HTBOTTOMRIGHT;
                 if (l) return HTLEFT; if (r) return HTRIGHT; if (t) return HTTOP; if (b) return HTBOTTOM;
             }
-            if (pt.Y >= 0 && pt.Y < 44) return HT_CAPTION;
+            if (IsCaptionPoint(pt)) return HT_CAPTION;
         } catch { }
         return HTCLIENT;
     }
@@ -496,18 +517,46 @@ private void PushTabHost(string? id)
     private const int WM_NCCALCSIZE = 0x0083;
     private const int WM_NCACTIVATE = 0x0086;
     private const int HTCLIENT = 1;
+    [StructLayout(LayoutKind.Sequential)] private struct WINDOWPOS { public IntPtr hwnd; public IntPtr hwndInsertAfter; public int X; public int Y; public int cx; public int cy; public uint flags; }
+    [StructLayout(LayoutKind.Sequential)] private struct NCCALCSIZE_PARAMS { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 3)] public RECT[] rgrc; public WINDOWPOS lppos; }
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hWnd);
     [StructLayout(LayoutKind.Sequential)] private struct MINMAXINFO { public POINT ptReserved; public POINT ptMaxSize; public POINT ptMaxPosition; public POINT ptMinTrackSize; public POINT ptMaxTrackSize; }
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == WM_NCCALCSIZE)
         {
-            // Collapse the real frame DWM requires: client area == window rect, always
-            // (restored, maximized and snapped alike). This is what makes the custom-chrome
-            // window behave like a native one for snap/resize/animations.
+            // Handle only the validity-query form (wParam==TRUE, screen coords).
+            // For wParam==FALSE let DefWindowProc compute the client rect.
             if (m.WParam == IntPtr.Zero) { base.WndProc(ref m); return; }
             try {
-                var rp = (RECT)Marshal.PtrToStructure(m.LParam, typeof(RECT))!;
-                Marshal.StructureToPtr(rp, m.LParam, false);
+                var prm = (NCCALCSIZE_PARAMS)Marshal.PtrToStructure(m.LParam, typeof(NCCALCSIZE_PARAMS))!;
+                bool zoomed = false;
+                try { zoomed = IsZoomed(Handle); } catch { }
+                if (zoomed)
+                {
+                    // Maximized: DWM installs the window expanded by the invisible
+                    // frame (measured (-8,-8,2568,1400) over a 2560x1392 work area)
+                    // so snap/shadow still work. The visible client must be exactly
+                    // the work area, otherwise the expanded frame shows as dark
+                    // gaps at the right and bottom edges. rgrc[0] is in screen
+                    // coordinates for this form of the message.
+                    var mon = MonitorFromWindow(Handle, 2 /*MONITOR_DEFAULTTONEAREST*/);
+                    var mi = new MonitorInfo(); mi.cbSize = Marshal.SizeOf(mi);
+                    if (mon != IntPtr.Zero && GetMonitorInfo(mon, ref mi))
+                    {
+                        var wa = mi.rcWork;
+                        prm.rgrc[0] = new RECT { Left = wa.Left, Top = wa.Top, Right = wa.Right, Bottom = wa.Bottom };
+                        Marshal.StructureToPtr(prm, m.LParam, false);
+                    }
+                }
+                else
+                {
+                    // Restored/snapped: collapse the invisible frame so the client
+                    // fills the whole window rect (rgrc[0] input is the window rect
+                    // in screen coordinates). This preserves snap and resize.
+                    prm.rgrc[0] = prm.rgrc[0];
+                    Marshal.StructureToPtr(prm, m.LParam, false);
+                }
             } catch { }
             m.Result = IntPtr.Zero;
             return;
@@ -521,7 +570,7 @@ private void PushTabHost(string? id)
         if (m.Msg == WM_GETMINMAXINFO)
         {
             // ORDER MATTERS: DefWindowProc FILLS this struct with monitor-sized defaults.
-            // Adjusting before base.WndProc gets overwritten (that was the taskbar-cover bug).
+            // Adjusting before base.WndProc gets overwritten.
             base.WndProc(ref m);
             try {
                 var mon = MonitorFromWindow(Handle, 2 /*MONITOR_DEFAULTTONEAREST*/);
@@ -532,37 +581,33 @@ private void PushTabHost(string? id)
                 {
                     var wa = mi.rcWork;
                     var mmi = (MINMAXINFO)Marshal.PtrToStructure(m.LParam, typeof(MINMAXINFO))!;
-                    // DWM expands the maximized rect by the (invisible) frame + shadow around
-                    // ptMaxSize. On this display that is 16px per side (measured: a full-size
-                    // ptMaxSize lands at (-8,-8,2568,1400)). System metrics (4px) understate it,
-                    // and NCCALCSIZE-collapsed bounds hide it too - so measure it empirically
-                    // ONCE per monitor size via the well-known Win11 frame: use AdjustWindowRectEx
-                    // deltas for our style when available, else the measured 16px/side constant.
-                    int fx = 16, fy = 16;
-                    try {
-                        var probe = new RECT { Left = 0, Top = 0, Right = 2560, Bottom = 1392 };
-                        int style = GetWindowLong(Handle, GWL_STYLE);
-                        if (AdjustWindowRectEx(ref probe, style, false, 0))
-                        {
-                            int ax = -probe.Left, ay = -probe.Top;
-                        // AdjustWindowRectEx reports the sizing border (~8px); DWM's maximized
-                        // expansion is twice that (border + shadow on Win11, measured 16px/side).
-                        if (ax > 0 && ax <= 16) fx = ax;
-                        if (ay > 0 && ay <= 16) fy = ay;
-                        }
-                    } catch { }
-                    // DWM's expansion is asymmetric with a collapsed frame: ptMaxPosition is
-                    // honored verbatim, while ptMaxSize loses fx/fy on the RIGHT/BOTTOM only
-                    // (measured: pos untouched, size shrunk by the frame). Compensate exactly:
-                    // shrink the height by the VERTICAL frame so pctMaxSize*Y + frame == work height,
-                    // and offset position by the horizontal frame only.
-                    // Measured on this display (DWM + collapsed frame), ptMaxPosition is used
-                    // verbatim and DWM then expands the rect by the frame on every side:
-                    //   with pos=(fx,fy), size=(W-2fx,H-fy) the result was (8,16,W-8,H):
-                    // i.e. left kept pos, top kept pos, right grew by fx... no: empirically
-                    // final = (pos.X, pos.Y, pos.X+size.X+fx, pos.Y+size.Y+fy*2). Inverting that:
+                    // Park uses a real (collapsed) frame so DWM recognizes the window
+                    // for Aero snap/shadow. Empirically on Win11 with that frame, the
+                    // maximized window DWM installs extends past the work area by the
+                    // invisible frame on the right/bottom: a raw work-area size lands
+                    // at (-8,-8) with width/height work+frame, leaving the client
+                    // misaligned relative to the visible work area and exposing dark
+                    // strips above the taskbar and at the right edge. Compensate by
+                    // shrinking ptMaxSize by the frame metrics read from
+                    // AdjustWindowRectEx for this window style, so the EXPANDED rect is
+                    // exactly the work area. The position is left at the work-area
+                    // offset in monitor coordinates; DWM applies its own outward
+                    // expansion from there.
                     mmi.ptMaxPosition = new POINT { X = wa.Left - mi.rcMonitor.Left, Y = wa.Top - mi.rcMonitor.Top };
-                    mmi.ptMaxSize = new POINT { X = (wa.Right - wa.Left) - fx, Y = (wa.Bottom - wa.Top) - fy * 2 };
+                    // Measurement 2026-12-16, 2560x1392 work area:
+                    //   full size        -> (-8,-8,2568,1400): expanded by the frame, covers taskbar
+                    //   size-(fx, fy*2)  -> (0,0,2552,1360): 8px right + 32px bottom short (screenshot gaps)
+                    // The expansion is one frame on the left/top and fx/fy in total on the
+                    // right/bottom, so subtract fx/2 horizontally and fy/2... no: measured
+                    // expansion is 8px per side (SM_CXSIZEFRAME), i.e. 16px total width and
+                    // 16px total height beyond the requested size. Subtract ONE frame total
+                    // per axis from ptMaxSize: the requested (work-16) expands to exactly work.
+                    // DWM expands the maximized window by the invisible frame (measured
+                    // 8px/side: full size -> (-8,-8,2568,1400)). That expansion is CORRECT
+                    // for the window rect; the visible client must be clipped to the work
+                    // area in WM_NCCALCSIZE below, not by shrinking ptMaxSize (which left
+                    // 8px/32px gaps at the right/bottom edges).
+                    mmi.ptMaxSize = new POINT { X = wa.Right - wa.Left, Y = wa.Bottom - wa.Top };
                     Marshal.StructureToPtr(mmi, m.LParam, false);
                 }
             } catch { }
@@ -574,7 +619,7 @@ private void PushTabHost(string? id)
             // collapsed frame DefWindowProc sees no caption area, so handle it explicitly.)
             try {
                 var pt = PointToClient(new Point((int)m.LParam & 0xFFFF, ((int)m.LParam >> 16) & 0xFFFF));
-                if (pt.Y >= 0 && pt.Y < 44 && !FromChildHitTest)
+                if (IsCaptionPoint(pt) && !FromChildHitTest)
                 {
                     ToggleMaximizeWorkArea();
                     m.Result = IntPtr.Zero;
@@ -603,50 +648,31 @@ private void PushTabHost(string? id)
         return Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
     }
     private void ToggleMaximizeWorkArea()
-    {
-        // With a real (collapsed) frame, native Maximize is correct again: DWM maximizes
-        // into the work area per WM_GETMINMAXINFO and animates it like any other window.
-        try {
-            // Sync with reality: native zoom OR our explicit work-area-sized placement.
-            // (A stale true here once made every restore click a no-op re-maximize.)
-            bool _waNow = false;
-            try { var _wa = WorkArea(); var _b = Bounds; _waNow = _b.Left == _wa.Left && _b.Top == _wa.Top && _b.Right == _wa.Right && _b.Bottom == _wa.Bottom && _b.Width > 800; } catch { }
-            _parkMaximized = WindowState == FormWindowState.Maximized || _waNow;
-            if (!_parkMaximized)
-            {
-                var wp = new WINDOWPLACEMENT(); wp.length = Marshal.SizeOf(wp);
-                if (GetWindowPlacement(Handle, ref wp)) { _parkPrevPlacement = wp; }
-                if (!_parkHasPrev)
-                {
-                    var b = Bounds;
-                    _parkPrevRect = new RECT { Left = b.Left, Top = b.Top, Right = b.Right, Bottom = b.Bottom };
-                    _parkHasPrev = true;
-                }
-                // Explicit placement into the work area: with the collapsed frame, DWM's
-                // GETMINMAXINFO expansion is inconsistent across maximize paths (button vs
-                // snap vs double-click), while an explicit SetWindowPos is exact every time
-                // and the taskbar is never covered. Restore returns to the saved rect.
-                WindowState = FormWindowState.Normal;
-                var wa = WorkArea();
-                SetWindowPos(Handle, IntPtr.Zero, wa.Left, wa.Top, wa.Width, wa.Height, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-                _parkMaximized = true;
-            }
-            else
-            {
-                // Clear the flag BEFORE moving: OnResize (fired synchronously by SetWindowPos)
-                // consults it in ClampMaximizedToWorkArea and would snap us straight back.
-                _parkMaximized = false;
-                WindowState = FormWindowState.Normal;
-                if (_parkHasPrev)
-                {
-                    var r0 = _parkPrevRect;
-                    SetWindowPos(Handle, IntPtr.Zero, r0.Left, r0.Top, Math.Max(320, r0.Right - r0.Left), Math.Max(200, r0.Bottom - r0.Top), SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-                }
-            }
-        } catch { }
-        NotifyMaximizedToUi(); LayoutViews();
-    }
-    private void ResizeWindowByEdge(string edge)
+{
+ // Native maximize/restore. With the real (collapsed) frame style, DWM
+ // maximizes into the work area (per WM_GETMINMAXINFO) and animates it
+ // like any other window. Save the floating rect first so restore-from-
+ // maximized drags can position under the cursor.
+ try {
+  if (WindowState != FormWindowState.Maximized)
+  {
+   var wp = new WINDOWPLACEMENT(); wp.length = Marshal.SizeOf(wp);
+   if (GetWindowPlacement(Handle, ref wp)) { _parkPrevPlacement = wp; }
+   var b = Bounds;
+   _parkPrevRect = new RECT { Left = b.Left, Top = b.Top, Right = b.Right, Bottom = b.Bottom };
+   _parkHasPrev = true;
+   _parkMaximized = false;
+   WindowState = FormWindowState.Maximized;
+  }
+  else
+  {
+   _parkMaximized = false;
+   WindowState = FormWindowState.Normal;
+  }
+ } catch { }
+ NotifyMaximizedToUi(); LayoutViews();
+}
+private void ResizeWindowByEdge(string edge)
     {
         // Hand the gesture to the OS sizing loop (same as a native frame edge drag):
         // WM_NCLBUTTONDOWN with the matching HT* code starts DefWindowProc sizing.
@@ -662,117 +688,49 @@ private void PushTabHost(string? id)
         SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)hit, IntPtr.Zero);
         LayoutViews();
     }
-    private void DragWindow()
+private void DragWindow()
+{
+ // Native caption drag, started synchronously while the button is still
+ // down (JS posts win-drag on pointerdown). ReleaseCapture +
+ // WM_NCLBUTTONDOWN/HT_CAPTION puts DefWindowProc's modal move loop in
+ // charge, and DWM owns the gesture end to end from that moment: live
+ // drag silhouette, Aero snap preview at the screen edges and
+ // snap-to-top maximize - exactly like dragging any other window's
+ // title bar. The previous version first waited (busy loop with
+ // DoEvents) for >4px of movement, by which time Chromium had already
+ // consumed the press as a client click, the mouse was captured by the
+ // WebView, and the late synthetic NC press never became a real caption
+ // drag for DWM - hence no silhouette and no snap-to-top.
+ // From maximized we pre-restore to the saved floating rect sized under
+ // the cursor, then let the OS loop take over the actual dragging.
+ try {
+  if (WindowState == FormWindowState.Maximized || _parkMaximized)
+  {
+   var pt = Control.MousePosition;
+   _parkMaximized = false;
+   WindowState = FormWindowState.Normal;
+   try {
+    var wa = WorkArea();
+    int w, h;
+    if (_parkHasPrev)
     {
-        // Remember the floating rect BEFORE any manual move shifts the window: the snap
-        // fallback below maximizes via Toggle, which saves Bounds as the restore rect -
-        // saving after the drag would restore to the dragged-to-top position (y<0).
-        RECT grabFloating = default;
-        bool grabHasFloating = false;
-        try {
-            if (!_parkMaximized && WindowState != FormWindowState.Maximized)
-            {
-                var gb = Bounds;
-                grabFloating = new RECT { Left = gb.Left, Top = gb.Top, Right = gb.Right, Bottom = gb.Bottom };
-                grabHasFloating = true;
-            }
-        } catch { }
-        // Dragging the header of a maximized window restores it under the cursor (like normal apps).
-        if (WindowState == FormWindowState.Maximized || _parkMaximized)
-        {
-            var pt = Control.MousePosition;
-            bool wasNative = WindowState == FormWindowState.Maximized;
-            _parkMaximized = false;
-            WindowState = FormWindowState.Normal;
-            // Restore like a native window: back to the saved floating rect, positioned so
-            // the grab point stays under the cursor (clamped inside the work area).
-            try {
-                var wa = WorkArea();
-                int w, h;
-                int sx, sy;
-                if (_parkHasPrev)
-                {
-                    w = Math.Max(320, _parkPrevRect.Right - _parkPrevRect.Left);
-                    h = Math.Max(200, _parkPrevRect.Bottom - _parkPrevRect.Top);
-                    sx = _parkPrevRect.Left; sy = _parkPrevRect.Top;
-                }
-                else { w = Math.Max(320, Width); h = Height; sx = pt.X - w / 2; sy = pt.Y - 12; }
-                // Keep the grab offset from the maximized rect, clamped fully inside the work area.
-                int nx = Math.Clamp(pt.X - Math.Max(0, pt.X - Bounds.Left) * w / Math.Max(1, Bounds.Width), wa.Left, Math.Max(wa.Left, wa.Right - w));
-                int ny = Math.Clamp(pt.Y - 12, wa.Top, Math.Max(wa.Top, wa.Bottom - h));
-                SetWindowPos(Handle, IntPtr.Zero, nx, ny, w, h, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-            } catch { }
-            NotifyMaximizedToUi(); LayoutViews();
-        }
-        // Manual move FIRST (see below): on this stack the synthesized caption loop exits
-        // instantly, so the reliable path is tracking the cursor ourselves. It runs while
-        // the button is down and ends on release; the native call after it is a no-op safety
-        // net for press-start paths (hit-test caption). Order matters: manual first.
-        try {
-            if (!_parkMaximized && WindowState != FormWindowState.Maximized)
-            {
-                _edgeDragActive = true;
-                var mStartPt = Control.MousePosition;
-                var mStartLoc = Location;
-                int mGrabDx = mStartPt.X - mStartLoc.X;
-                int mGrabDy = mStartPt.Y - mStartLoc.Y;
-                bool mMoved = false;
-                while ((GetAsyncKeyState(0x01) & 0x8000) != 0 && !IsDisposed)
-                {
-                    var cur = Control.MousePosition;
-                    if (Math.Abs(cur.X - mStartPt.X) + Math.Abs(cur.Y - mStartPt.Y) > 3) mMoved = true;
-                    if (mMoved) Location = new Point(cur.X - mGrabDx, cur.Y - mGrabDy);
-                    Application.DoEvents();
-                    System.Threading.Thread.Sleep(8);
-                }
-                _edgeDragActive = false;
-            }
-        } catch { _edgeDragActive = false; }
-        // Native caption drag (safety net for hit-test-started drags).
-        // Manual-move fallback (the reliable path on this stack): the synthesized caption
-        // loop exits instantly because Chromium already consumed the press as a client
-        // click, so DefWindowProc never enters its modal loop. Track the real cursor
-        // ourselves while the button is down instead - same feel, always works.
-        try {
-            if (!_parkMaximized && WindowState != FormWindowState.Maximized)
-            {
-                _edgeDragActive = true;
-                var startPt = Control.MousePosition;
-                var startLoc = Location;
-                int grabDx = startPt.X - startLoc.X;
-                int grabDy = startPt.Y - startLoc.Y;
-                bool moved = false;
-                while ((GetAsyncKeyState(0x01) & 0x8000) != 0 && !IsDisposed)
-                {
-                    var cur = Control.MousePosition;
-                    if (Math.Abs(cur.X - startPt.X) + Math.Abs(cur.Y - startPt.Y) > 3) moved = true;
-                    if (moved) Location = new Point(cur.X - grabDx, cur.Y - grabDy);
-                    Application.DoEvents();
-                    System.Threading.Thread.Sleep(8);
-                }
-            }
-        } catch { }
-        // Aero snap fallback: Win11 often ignores snap for synthesized caption drags.
-        // If the drag ended with the cursor pinned at the top of the work area while the
-        // window is merely near the top (not maximized), treat it as "dragged to top" and
-        // maximize into the work area - same end state DWM would produce.
-        try {
-            if (!_parkMaximized && WindowState != FormWindowState.Maximized)
-            {
-                var wa = WorkArea();
-                var cur = Control.MousePosition;
-                if (cur.Y <= wa.Top + 4 && Bounds.Top <= wa.Top + 24 && Bounds.Width < wa.Width)
-                {
-                    if (grabHasFloating)
-                    {
-                        _parkPrevRect = grabFloating;
-                        _parkHasPrev = true;
-                    }
-                    ToggleMaximizeWorkArea();
-                }
-            }
-        } catch { }
+     w = Math.Max(320, _parkPrevRect.Right - _parkPrevRect.Left);
+     h = Math.Max(200, _parkPrevRect.Bottom - _parkPrevRect.Top);
     }
+    else { w = Math.Max(320, Width); h = Height; }
+    int nx = Math.Clamp(pt.X - Math.Max(0, pt.X - Bounds.Left) * w / Math.Max(1, Bounds.Width), wa.Left, Math.Max(wa.Left, wa.Right - w));
+    int ny = Math.Clamp(pt.Y - 12, wa.Top, Math.Max(wa.Top, wa.Bottom - h));
+    SetWindowPos(Handle, IntPtr.Zero, nx, ny, w, h, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+   } catch { }
+   NotifyMaximizedToUi(); LayoutViews();
+  }
+  ReleaseCapture();
+  var mp = Control.MousePosition;
+  IntPtr lp = (IntPtr)((uint)(mp.X & 0xFFFF) | ((uint)(mp.Y & 0xFFFF) << 16));
+  SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HT_CAPTION, lp);
+  LayoutViews();
+ } catch { }
+}
     private void NotifyMaximizedToUi()
     {
         bool mx = _parkMaximized || WindowState == FormWindowState.Maximized;
@@ -934,6 +892,8 @@ private void PushTabHost(string? id)
             if (!ready) await Task.Delay(120);
         }
         UiJs($"window.parkUI.setDark({ParkTheme.Dark.ToString().ToLowerInvariant()});");
+        try { UiJs("window.parkUI.setCaptionZones && window.parkUI.setCaptionZones();"); } catch { }
+        try { UiJs("setTimeout(function(){ try{ window.parkUI.setCaptionZones && window.parkUI.setCaptionZones(); }catch(e){} },1200);"); } catch { }
         ApplySearchHint();
         ApplyNotifCorner();
         SyncParkNotificationsToUi();
@@ -960,12 +920,12 @@ private void PushTabHost(string? id)
         // Canonical path: ui.html is embedded in the exe, so a single file runs anywhere.
         // A ui.html sitting next to the exe (dev iteration) still wins when present.
         try {
-            var uiPath = Path.Combine(AppContext.BaseDirectory, "ui.html");
-            if (File.Exists(uiPath)) { _host.Source = new Uri(uiPath); return; }
-        } catch { }
-        try {
             var html = ReadEmbeddedUiHtml();
             if (!string.IsNullOrEmpty(html)) { _host.NavigateToString(html); return; }
+        } catch { }
+        try {
+            var uiPath = Path.Combine(AppContext.BaseDirectory, "ui.html");
+            if (File.Exists(uiPath)) { _host.Source = new Uri(uiPath); return; }
         } catch { }
         try {
             var uiPath = Path.Combine(AppContext.BaseDirectory, "ui.html");
@@ -1101,6 +1061,17 @@ private void PushTabHost(string? id)
                 string GetS(string k) => root.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
                 m = new UiCmd { cmd = GetS("cmd"), id = GetS("id"), text = GetS("text") };
                 m.val = GetS("val"); m.user = GetS("user"); m.pass = GetS("pass"); m.day = GetS("day"); if(string.IsNullOrEmpty(m.day)) m.day = m.val; m.on = root.TryGetProperty("on", out var onv) && onv.ValueKind == JsonValueKind.True;
+   try {
+    if (root.TryGetProperty("zones", out var zv) && zv.ValueKind == JsonValueKind.Array)
+    {
+     m.zones = new List<CaptionZone>();
+     foreach (var ze in zv.EnumerateArray())
+     {
+      int GetI(string k) => ze.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var iv) ? iv : 0;
+      m.zones.Add(new CaptionZone { x0 = GetI("x0"), x1 = GetI("x1"), y0 = GetI("y0"), y1 = GetI("y1") });
+     }
+    }
+   } catch { }
             } catch (Exception ex) { return; }
             if (m == null) return;
             switch ((m.cmd ?? "").ToLowerInvariant())
@@ -1121,6 +1092,7 @@ private void PushTabHost(string? id)
                 case "win-max": ToggleMaximizeWorkArea(); break;
                 case "win-close": Close(); break;
                 case "win-drag": DragWindow(); break;
+                                case "caption-zones": { try { _captionZones.Clear(); if (m.zones != null) foreach (var z in m.zones) { if (z.x1 > z.x0 && z.y1 > z.y0) _captionZones.Add(z); } _captionZonesTicks = Environment.TickCount64; } catch { } break; }
                 case "win-resize": ResizeWindowByEdge(m.val ?? ""); break;
                 case "theme": ApplySystemTheme(); break;
                 case "activate": ActivateTab(m.id); break;
@@ -2136,33 +2108,12 @@ try { PushTabHost(id); } catch { }
             }
         } catch { }
     }
-    private long _lastMaxClampTicks;
-    private void ClampMaximizedToWorkArea()
-    {
-        try {
-            // Only native-zoomed windows need clamping. Our explicit work-area placement
-            // (_parkMaximized with WindowState=Normal) is already exact - clamping it
-            // fought restore (flag cleared after SetWindowPos) and trapped the window.
-            if (WindowState != FormWindowState.Maximized) return;
-            var wa = WorkArea();
-            var b = Bounds;
-            bool exact = b.Left == wa.Left && b.Top == wa.Top && b.Right == wa.Right && b.Bottom == wa.Bottom;
-            if (exact) return;
-            long now = Environment.TickCount64;
-            if (now - _lastMaxClampTicks < 250) return; // re-entry guard (SetWindowPos retriggers resize)
-            _lastMaxClampTicks = now;
-            // Put the visible rect exactly onto the work area (covers both overshoot over
-            // the taskbar and undershoot gaps, whichever path maximized the window).
-            SetWindowPos(Handle, IntPtr.Zero, wa.Left, wa.Top, wa.Width, wa.Height, SWP_NOZORDER | SWP_FRAMECHANGED);
-        } catch { }
-    }
     protected override void OnResize(EventArgs e)
-    {
-        base.OnResize(e);
-        ClampMaximizedToWorkArea();
-        LayoutViews();
-    }
-    protected override void OnHandleCreated(EventArgs e)
+{
+ base.OnResize(e);
+ LayoutViews();
+}
+protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
         AdoptRealFrameStyle();

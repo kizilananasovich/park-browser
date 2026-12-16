@@ -673,6 +673,7 @@ function _cleanupFoldDom(){
 }
 function renderTabs(){
  try{ _cleanupFoldDom(); }catch(e){}
+ requestAnimationFrame(function(){ try{ _collectCaptionZones(); }catch(e){} });
  const _order=Object.keys(titles);
  const _groups={};
  _order.forEach(function(id){ const k=_foldKey(id); if(k) (_groups[k]=_groups[k]||[]).push(id); });
@@ -714,7 +715,7 @@ function renderTabs(){
   if(act) act.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 function post(o){ try{ window.chrome.webview.postMessage(JSON.stringify(o)); }catch(e){} }
-function setActive(id){
+function setActive(id){ requestAnimationFrame(function(){ try{ _collectCaptionZones(); }catch(e){} });
   activeId=id;
   post({cmd:'media-query',id:id});
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active', p.dataset.id===id));
@@ -739,9 +740,9 @@ function removePage(id){
   if(activeId===id) activeId=null;
   renderTabs();
 }
-function setTitle(id,title){ titles[id]=title||'Новая тропа'; renderTabs(); }
-function setHost(id,host){ const h=_normalizeHost(host||''); if(h) hosts[id]=h; else delete hosts[id]; renderTabs(); }
-function setIcon(id,icon){ icons[id]=icon||''; renderTabs(); }
+function setTitle(id,title){ titles[id]=title||'Новая тропа'; renderTabs(); requestAnimationFrame(function(){ try{ _collectCaptionZones(); }catch(e){} }); }
+function setHost(id,host){ const h=_normalizeHost(host||''); if(h) hosts[id]=h; else delete hosts[id]; renderTabs(); requestAnimationFrame(function(){ try{ _collectCaptionZones(); }catch(e){} }); }
+function setIcon(id,icon){ icons[id]=icon||''; renderTabs(); requestAnimationFrame(function(){ try{ _collectCaptionZones(); }catch(e){} }); }
 function setVtShield(id,state){ vtsh[id]=state||''; renderTabs(); }
 function _isAddressText(v){
   v=(v||'').trim();
@@ -1027,6 +1028,42 @@ try{
 function setFav(on){ renderFavIcon(!!on); }
 function setDark(d){ document.body.classList.toggle('dark',!!d); }
 function setWindowMaximized(m){ const r=$('winMaxRect'); if(r){ r.setAttribute('x', m?'7':'5'); r.setAttribute('y', m?'7':'5'); r.setAttribute('width', m?'10':'14'); r.setAttribute('height', m?'10':'14'); } }
+let _captionZones=[];
+function _collectCaptionZones(){
+ _captionZones=[];
+ // Zones go to the WinForms host in PHYSICAL client pixels. On scaled
+ // displays CSS rects are smaller than physical client coords by DPR;
+ // sending CSS coords made caption holes land at the wrong place and the
+ // whole 44px strip stayed caption - eating clicks on tabs and fold cards.
+ const _dpr=(window.devicePixelRatio||1);
+ try{
+  const spots=[document.getElementById('tabbar'),document.getElementById('toolbar'),document.getElementById('statusbar')];
+  spots.forEach(function(bar){
+   if(!bar) return;
+   const br=bar.getBoundingClientRect();
+   const els=bar.querySelectorAll('button,input,textarea,select,a,.tab,.fcard,.foldwrap,#brand,.brand,#addrwrap,#winbtns,#media,.park-card');
+   const holes=[];
+   els.forEach(function(el){ try{ const r=el.getBoundingClientRect(); if(r.width>0&&r.height>0) holes.push({x0:(r.left-br.left)*_dpr,x1:(r.right-br.left)*_dpr,y0:(r.top-br.top)*_dpr,y1:(r.bottom-br.top)*_dpr}); }catch(e){} });
+   const yEdges=[0,br.height*_dpr];
+   holes.forEach(function(h){ yEdges.push(Math.max(0,Math.min(br.height*_dpr,h.y0))); yEdges.push(Math.max(0,Math.min(br.height*_dpr,h.y1))); });
+   const ys=Array.from(new Set(yEdges.map(function(v){ return Math.round(v*2)/2; }))).sort(function(a,b){ return a-b; });
+   for(let i=0;i<ys.length-1;i++){
+    const y0=ys[i], y1=ys[i+1];
+    if(y1-y0<1) continue;
+    const ym=(y0+y1)/2;
+    const spans=holes.filter(function(h){ return ym>=h.y0 && ym<h.y1; }).map(function(h){ return [h.x0,h.x1]; }).sort(function(a,b){ return a[0]-b[0]; });
+    let cur=0;
+    const pushSpan=function(x0,x1){ if(x1-x0>=6*_dpr) _captionZones.push({x0:Math.round(x0),x1:Math.round(x1),y0:Math.round(br.top*_dpr+y0),y1:Math.round(br.top*_dpr+y1)}); };
+    spans.forEach(function(s){ if(s[0]>cur) pushSpan(cur,s[0]); cur=Math.max(cur,s[1]); });
+    if(cur<br.width*_dpr) pushSpan(cur,br.width*_dpr);
+   }
+  });
+ }catch(e){ _captionZones=[]; }
+ try{ window.__captionZonesCount=_captionZones.length; }catch(e){}
+ try{ post({cmd:'caption-zones',zones:_captionZones}); }catch(e){}
+}
+function setCaptionZones(){ _collectCaptionZones(); }
+setTimeout(function(){ try{ _collectCaptionZones(); }catch(e){} },600);
 function navState(canBack,canFwd){ $('back').disabled=!canBack; $('fwd').disabled=!canFwd; }
 const PARK_ICONS={
  geolocation:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
@@ -1141,7 +1178,7 @@ document.addEventListener('mousedown',e=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape' && _parkMenuOpen){ post({cmd:'menu-lower'}); parkMenuClose(false); }
 },true);
-window.addEventListener('resize',()=>{ if(_parkMenuOpen) parkMenuClose(true); });
+window.addEventListener('resize',()=>{ if(_parkMenuOpen) parkMenuClose(true); try{ _collectCaptionZones(); }catch(e){} });
 const _bm=$('brand'); if(_bm){ _bm.addEventListener('click',()=>nav('newtab')); }
 // Drag by the whole header: empty areas of tabbar/toolbar/statusbar (NOT over buttons/tabs/address field/logo).
 // A fresh mousedown ALWAYS re-arms the drag, even if the previous mouseup never reached the page:
@@ -1187,7 +1224,7 @@ document.addEventListener('pointerdown',e=>{
 },true);
 function _isDragSpot(t){
   if(!t || !t.closest) return false;
-  if(t.closest('button,input,textarea,select,a,.tab,#brandMark,.park-scrim,.park-card,#addrwrap,#parkMenu,#media')) return false;
+  if(t.closest('button,input,textarea,select,a,.tab,.fcard,.foldwrap,#brandMark,.park-scrim,.park-card,#addrwrap,#parkMenu,#media')) return false;
   return !!t.closest('#tabbar,#toolbar,#statusbar');
 }
 document.addEventListener('mousedown',e=>{
@@ -1195,7 +1232,7 @@ document.addEventListener('mousedown',e=>{
   // Clicking chrome outside the address field ends editing there (tabs, buttons, drag spots).
   const _t=e.target;
   if(!(_t.closest && _t.closest('#addrwrap')) && document.activeElement===addr){ try{ addr.blur(); }catch(err){} _refreshGo(); }
-  _dragArmed=false; _dragStarted=false; _suppressClick=false; // drop any stale state from a swallowed mouseup
+  _dragArmed=false; _dragStarted=false; _suppressClick=false; _suppressUntil=0; // drop any stale state from a swallowed mouseup
   if(!_isDragSpot(e.target)) return;
   _dragArmed=true; _dragX=e.clientX; _dragY=e.clientY; _dragAt=Date.now();
 },true);
@@ -1205,7 +1242,8 @@ document.addEventListener('mousedown',e=>{
 // exits instantly - this was the "header no longer drags" regression.
 document.addEventListener('pointerdown',e=>{
   if(e.button!==0 || e.pointerType==='touch') return;
-  if(_edgePressed){ _dragStarted=true; _suppressClick=true; _suppressUntil=Date.now()+1500; post({cmd:'win-resize',val:_edgePressed}); return; }
+  if(e.target.closest && e.target.closest('.fcard,.foldwrap')) return;
+ if(_edgePressed){ _dragStarted=true; _suppressClick=true; _suppressUntil=Date.now()+1500; post({cmd:'win-resize',val:_edgePressed}); return; }
   // Decide HERE, from the event itself (no cross-event state): mousedown arming races
   // pointerdown ordering in Chromium and silently ate every header drag.
   if(!_isDragSpot(e.target)) return;
@@ -1218,7 +1256,7 @@ document.addEventListener('pointerdown',e=>{
 // block that follows, which is how header dragging silently broke).
 function _dragEnd(){
   _dragArmed=false; _dragStarted=false; _edgePressed='';
-  if(_suppressClick) setTimeout(()=>{_suppressClick=false;},350);
+  if(_suppressClick) setTimeout(()=>{_suppressClick=false; _suppressUntil=0;},350);
 }
 document.addEventListener('mouseup',_dragEnd,true);
 window.addEventListener('blur',()=>{ _dragEnd(); if(document.activeElement===addr){ try{ addr.blur(); }catch(e){} } _refreshGo(); });
@@ -1227,7 +1265,7 @@ document.addEventListener('click',e=>{
 },true);
 document.addEventListener('dblclick',e=>{
   const t=e.target;
-  if(t.closest('button,input,textarea,select,a,.tab,.park-card')) return;
+  if(t.closest('button,input,textarea,select,a,.tab,.fcard,.foldwrap,.park-card')) return;
   if(t.closest('#tabbar,#toolbar') && !t.closest('#parkMenu')) post({cmd:'win-max'});
 });
 $('winMin').onclick=()=>post({cmd:'win-min'});
@@ -1255,6 +1293,6 @@ document.addEventListener('keydown',e=>{
 });
 function dropAddrFocus(){ if(document.activeElement===addr){ try{ addr.blur(); }catch(e){} } _refreshGo(); }
 function focusAddr(){ try{ addr.focus(); addr.select(); }catch(e){} _refreshGo(); }
-window.parkUI={addPage,setActive,removePage,setTitle,setHost,setAddr,setSearchHint,setStatus,setProgress,setFav,setDark,navState,setBrandCompact,showParkDialog,showParkToast,setWindowMaximized,dropAddrFocus,focusAddr,setIcon,setVtShield,setMedia,setCookies,pushParkNotification,removeParkNotification,clearParkNotifications,setParkNotifications,toggleParkNotifDrawer,applyNotifCorner,setAddrLead};
+window.parkUI={addPage,setActive,removePage,setTitle,setHost,setAddr,setSearchHint,setStatus,setProgress,setFav,setDark,navState,setBrandCompact,showParkDialog,showParkToast,setWindowMaximized,setCaptionZones,dropAddrFocus,focusAddr,setIcon,setVtShield,setMedia,setCookies,pushParkNotification,removeParkNotification,clearParkNotifications,setParkNotifications,toggleParkNotifDrawer,applyNotifCorner,setAddrLead};
 </script>
 </body></html>
