@@ -1017,11 +1017,23 @@ function setParkNotifications(list){
   renderParkNotifDrawer();
 }
 function toggleParkNotifDrawer(force){
-  const d=document.getElementById('parkNotifDrawer'); if(!d) return;
-  const show=(typeof force==='boolean')?force:!d.classList.contains('show');
-  d.classList.toggle('show',show);
-  if(show) renderParkNotifDrawer();
+ const d=document.getElementById('parkNotifDrawer'); if(!d) return;
+ const show=(typeof force==='boolean')?force:!d.classList.contains('show');
+ d.classList.toggle('show',show);
+ d.setAttribute('aria-hidden', show?'false':'true');
+ if(show){ renderParkNotifDrawer(); try{ post({cmd:'menu-raise'}); }catch(e){} }
+ else { try{ post({cmd:'menu-lower'}); }catch(e){} }
 }
+function _closeNotifDrawerIfOpen(){ const d=document.getElementById('parkNotifDrawer'); if(d && d.classList.contains('show')) toggleParkNotifDrawer(false); }
+document.addEventListener('pointerdown',function(e){
+ try{
+  const d=document.getElementById('parkNotifDrawer');
+  if(!d || !d.classList.contains('show')) return;
+  if(d.contains(e.target) || (e.target.closest && e.target.closest('.notifcount'))) return;
+  _closeNotifDrawerIfOpen();
+ }catch(err){}
+},true);
+document.addEventListener('keydown',function(e){ if(e.key==='Escape') _closeNotifDrawerIfOpen(); },true);
 try{
   const _dc=document.getElementById('parkNotifDrawerClose'); if(_dc) _dc.addEventListener('click',function(){ toggleParkNotifDrawer(false); });
 }catch(e){}

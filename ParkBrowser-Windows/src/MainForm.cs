@@ -1738,13 +1738,6 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
                 {
                     try { _host.BringToFront(); } catch { }
                     UiJs("window.parkUI.toggleParkNotifDrawer && window.parkUI.toggleParkNotifDrawer(true);");
-                    _ = Task.Run(async () => {
-                        await Task.Delay(350);
-                        try { BeginInvoke(() => {
-                            UiJs("window.parkUI.toggleParkNotifDrawer && window.parkUI.toggleParkNotifDrawer(true);");
-                            try { _host.BringToFront(); } catch { }
-                        }); } catch { }
-                    });
                     return;
                 }
                 if (cmdv == "park-alert")
@@ -2225,8 +2218,10 @@ protected override void OnHandleCreated(EventArgs e)
         try {
             if (string.IsNullOrEmpty(id)) return;
             var item = _parkNotifs.Find(x => x.Id == id);
-            if (item != null && !string.IsNullOrEmpty(item.TabId) && _tabsById.ContainsKey(item.TabId)) ActivateTab(item.TabId);
             UiJs("window.parkUI.toggleParkNotifDrawer && window.parkUI.toggleParkNotifDrawer(false);");
+            try { RestoreHostZForActiveTab(); } catch { }
+            if (item != null && !string.IsNullOrEmpty(item.TabId) && _tabsById.ContainsKey(item.TabId)) ActivateTab(item.TabId);
+            try { RestoreHostZForActiveTab(); } catch { }
         } catch { }
     }
     private void HandleSiteNotification(string tabId, string cmd, JsonElement root)
