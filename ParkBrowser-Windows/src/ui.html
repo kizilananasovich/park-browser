@@ -74,8 +74,14 @@ body.dark .tab.active{background:var(--panel)}
 .tab .x:hover{background:rgba(31,42,36,.12);opacity:1}
 body.dark .tab .x:hover{background:rgba(255,255,255,.15)}
 /* Folding: tabs with the same host collect into a small stack. Newest or last-activated stays in front. Hover fans it open. Click folds it back. */
-.foldwrap{position:relative;flex:0 0 auto;height:38px}
-.fcard{position:absolute;left:0;bottom:0;height:34px;display:flex;align-items:center;gap:8px;padding:0 6px 0 13px;box-sizing:border-box;border-radius:12px 14px 6px 6px;cursor:pointer;color:var(--stone);font-size:12.5px;background:var(--panel);border:1px solid var(--line);border-bottom:none;box-shadow:var(--shadow-sm);transition:transform .28s cubic-bezier(.3,.9,.3,1),opacity .2s ease,background .15s ease,color .15s ease}
+.foldwrap{position:relative;flex:0 0 auto;height:38px;transition:width .42s cubic-bezier(.25,.9,.3,1)}
+.fcard{position:absolute;left:0;bottom:0;height:34px;display:flex;align-items:center;gap:8px;padding:0 6px 0 13px;box-sizing:border-box;border-radius:12px 14px 6px 6px;cursor:pointer;color:var(--stone);font-size:12.5px;background:var(--panel);border:1px solid var(--line);border-bottom:none;box-shadow:var(--shadow-sm);will-change:transform;transition:transform .42s cubic-bezier(.25,.9,.3,1),opacity .28s ease,background .15s ease,color .15s ease,box-shadow .28s ease}
+@keyframes parkFoldIn{0%{opacity:0;transform:var(--fv-from,none) scale(.82)}55%{opacity:1}100%{opacity:1;transform:var(--fv-to,none) scale(1)}}
+@keyframes parkFoldFront{0%{transform:var(--fv-from,none) scale(.96)}55%{transform:var(--fv-mid,none) scale(1.045)}100%{transform:var(--fv-to,none) scale(1)}}
+@keyframes parkFoldPop{0%{transform:scale(.5)}60%{transform:scale(1.28)}100%{transform:scale(1)}}
+.fcard.enter{animation:parkFoldIn .46s cubic-bezier(.25,.9,.3,1) both}
+.fcard.becoming-front{animation:parkFoldFront .5s cubic-bezier(.25,.9,.3,1) both}
+.foldcnt.pop{animation:parkFoldPop .38s cubic-bezier(.25,.9,.3,1)}
 .fcard:hover{background:rgba(127,176,105,.18)}
 .fcard.active{background:var(--panel);color:var(--ink)}
 .fcard.inactivecard{opacity:.92}
@@ -94,9 +100,11 @@ body.dark .tab .x:hover{background:rgba(255,255,255,.15)}
 body.dark .foldwrap .fcard .x:hover{background:rgba(255,255,255,.15)}
 .foldcnt{position:absolute;right:-6px;top:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--pine);color:#F7F9F1;font-size:10.5px;font-weight:700;line-height:18px;text-align:center;border:2px solid var(--mist);z-index:40;box-shadow:var(--shadow-sm)}
 body.dark .foldcnt{background:#23402E;color:#E8F0E2;border-color:var(--mist)}
+.foldcnt{transition:opacity .22s ease,transform .22s ease}
 .foldwrap.open .foldcnt{opacity:0;pointer-events:none}
 .foldwrap.open .fcard{box-shadow:var(--shadow)}
-@media (prefers-reduced-motion: reduce){.fcard{transition:none!important}}
+.fcard.leaving{opacity:0!important;transition:transform .24s ease,opacity .24s ease}
+@media (prefers-reduced-motion: reduce){.fcard,.foldwrap,.foldcnt{transition:none!important}.fcard.enter,.fcard.becoming-front,.foldcnt.pop{animation:none!important}}
 #winbtns{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin-bottom:6px}
 .winbtn{width:34px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;box-shadow:var(--shadow-sm);transition:transform .12s ease,background .15s ease,color .15s ease}
 .winbtn:hover{background:var(--mist)}
@@ -406,6 +414,7 @@ const tabsEl=$('tabs'), pagesEl=$('pages'), addr=$('addr');
 let activeId=null;
 const titles={}, favs={}, icons={}, vtsh={}, hosts={};
 const _foldSeq={}; let _foldCounter=0; let _openFoldHost=null; let _foldOpenTimer=null; let _foldCloseTimer=null; let _foldHoverHost=null; let _foldSuppressedHost=null;
+const _foldDom={}; let _foldFrontByHost={}; let _foldPrevOpen={}; let _foldReducedMotion=null;
 function _normalizeHost(h){ h=String(h||'').trim().toLowerCase(); try{ if(h.indexOf('://')>=0) h=new URL(h).hostname; }catch(e){} if(h.startsWith('www.')) h=h.slice(4); if(h.endsWith('.')) h=h.slice(0,-1); return h; }
 function _foldKey(id){ return _normalizeHost(hosts[id]||''); }
 function _foldOrder(ids){ return ids.slice().sort(function(a,b){ return (_foldSeq[a]||0)-(_foldSeq[b]||0); }); }
@@ -420,57 +429,174 @@ function renderFavIcon(on){
 function _scheduleFold(host){ if(_foldSuppressedHost===host) return; if(_foldCloseTimer){ clearTimeout(_foldCloseTimer); _foldCloseTimer=null; } if(_foldOpenTimer){ clearTimeout(_foldOpenTimer); _foldOpenTimer=null; } _foldOpenTimer=setTimeout(function(){ if(_foldSuppressedHost===host){ return; } if(_openFoldHost!==host){ _openFoldHost=host; renderTabs(); } },90); }
 function _scheduleUnfold(host){ if(_foldOpenTimer){ clearTimeout(_foldOpenTimer); _foldOpenTimer=null; } if(_foldCloseTimer){ clearTimeout(_foldCloseTimer); _foldCloseTimer=null; } _foldCloseTimer=setTimeout(function(){ if(_openFoldHost===host){ _openFoldHost=null; renderTabs(); } },260); }
 function _tabIconHtml(icon){ const PARKMARK='<span class="parkmark"><svg viewBox="0 0 26 26" preserveAspectRatio="none"><path d="M7.2 26.8V5.4h11.6V26.8" fill="none" stroke="#F7F9F1" stroke-width="2.0"/></svg></span>'; const GLOBE='<span class="globe"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.3 3.8 5.2 3.8 8.5s-1.3 6.2-3.8 8.5c-2.5-2.3-3.8-5.2-3.8-8.5S9.5 5.8 12 3.5z"/></svg></span>'; return icon==='park' ? PARKMARK : (icon ? '<img alt="" src="'+esc(icon)+'">' : GLOBE); }
-function _makeFoldWrap(gk, groupIds){
+function _prefersReducedMotion(){ if(_foldReducedMotion===null){ try{ _foldReducedMotion=window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ _foldReducedMotion=false; } } return !!_foldReducedMotion; }
+function _foldCardTransform(isOpen,idx,count){
+ const STEP=7, FANSTEP=118;
+ if(isOpen) return 'translate('+(idx*FANSTEP)+'px,0px) rotate(0deg)';
+ const cy=(count-1-idx)*1.5;
+ const rot=(idx-(count-1)/2)*0.7;
+ return 'translate('+(idx*STEP)+'px,'+cy+'px) rotate('+rot+'deg)';
+}
+function _foldCardInner(cid,frontId){
+ const tt=titles[cid]||'Новая тропа'; const fav=favs[cid]; const icon=icons[cid]||'';
+ const iconHtml=_tabIconHtml(icon);
+ const starHtml = fav ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="#C9A03C" style="flex:0 0 auto"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8L3.5 9.7l5.9-.9Z"/></svg>' : '';
+ const vts=vtsh[cid]||'';
+ const vtHtml = vts ? '<span class="vtsh" title="'+esc(vts==='bad'?'VirusTotal: опасный сайт':(vts==='warn'?'VirusTotal: есть предупреждения':'VirusTotal: чисто'))+'"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l7.5 3v5.2c0 4.9-3.2 8.7-7.5 10.8C7.7 19.4 4.5 15.6 4.5 10.7V5.5z"/></svg></span>' : '';
+ return {html:'<span class="fav">'+iconHtml+'</span>'+starHtml+'<span class="t">'+esc(tt)+'</span>'+vtHtml+'<button class="x" title="Закрыть вкладку"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>', tt:tt, vts:vts};
+}
+function _makeFoldCard(gk,cid,frontId){
+ const c=document.createElement('div');
+ c.className='fcard'; c.dataset.id=cid; c.dataset.host=gk; c._foldFrontId=frontId;
+ const update=function(){
+  const inner=_foldCardInner(cid,frontId);
+  c.title=inner.tt;
+  if(c._foldHtml!==inner.html){ c.innerHTML=inner.html; c._foldHtml=inner.html; }
+  c.classList.toggle('vt-bad', inner.vts==='bad');
+  c.classList.toggle('vt-warn', inner.vts==='warn');
+  c.classList.toggle('vt-ok', inner.vts==='ok');
+ };
+ update();
+ c.addEventListener('click',function(e){
+  if(e.target.closest('.x')){ post({cmd:'close',id:cid}); return; }
+  _foldTouch(cid);
+  const wasOpen=(_openFoldHost===gk);
+  const curFront=c._foldFrontId||frontId;
+  if(wasOpen && cid!==curFront){ _openFoldHost=null; _foldSuppressedHost=gk; if(_foldOpenTimer){ clearTimeout(_foldOpenTimer); _foldOpenTimer=null; } }
+  post({cmd:'activate',id:cid});
+  if(wasOpen && cid!==curFront) setTimeout(function(){ renderTabs(); },0);
+ });
+ c.addEventListener('auxclick',function(e){ if(e.button===1) post({cmd:'close',id:cid}); });
+ c.addEventListener('animationend',function(){ c.classList.remove('enter','becoming-front'); });
+ c._foldUpdate=update;
+ return c;
+}
+function _syncFoldWrap(wrap,gk,groupIds){
  const ids=_foldOrder(groupIds.slice());
  const frontId=_foldFrontId(ids);
  const hostLabel=_normalizeHost(hosts[frontId]||gk);
  const isOpen=(_openFoldHost===gk);
- const wrap=document.createElement('div'); wrap.className='foldwrap'+(isOpen?' open':''); wrap.dataset.host=gk; wrap.title=hostLabel+' ('+ids.length+')';
- const CARDW=150, STEP=7, FANSTEP=118;
+ const wasOpen=!!_foldPrevOpen[gk];
+ const prevFront=_foldFrontByHost[gk]||null;
+ const reduced=_prefersReducedMotion();
+ const CARDW=150;
  const seqCards=ids.filter(function(x){ return x!==frontId; }).concat([frontId]);
- const totalW=isOpen ? (CARDW+(seqCards.length-1)*FANSTEP) : (CARDW+(seqCards.length-1)*STEP);
+ const totalW=isOpen ? (CARDW+(seqCards.length-1)*118) : (CARDW+(seqCards.length-1)*7);
+ wrap.className='foldwrap'+(isOpen?' open':'');
+ wrap.dataset.host=gk; wrap.title=hostLabel+' ('+ids.length+')';
  wrap.style.width=totalW+'px';
+ const seen={};
  seqCards.forEach(function(cid,idx){
+  seen[cid]=true;
   const isFront=(cid===frontId);
-  const cx=isOpen ? idx*FANSTEP : idx*STEP;
-  const cy=isOpen ? 0 : (seqCards.length-1-idx)*1.5;
-  const rot=isOpen ? 0 : (idx-(seqCards.length-1)/2)*0.7;
-  const c=document.createElement('div');
-  c.className='fcard'+(cid===activeId?' active':'')+(isFront?'':' inactivecard');
-  c.dataset.id=cid; c.dataset.host=gk;
-  c.style.width=CARDW+'px'; c.style.zIndex=String(idx+1);
-  c.style.transform='translate('+cx+'px,'+cy+'px) rotate('+rot+'deg)';
+  let c=_foldDom[cid];
+  const isNew=!c || c._foldHost!==gk;
+  if(isNew){ c=_makeFoldCard(gk,cid,frontId); _foldDom[cid]=c; c._foldHost=gk; }
+  c._foldFrontId=frontId;
+   if(c._foldUpdate) c._foldUpdate();
+  if(c.parentNode!==wrap) wrap.appendChild(c);
+  const toT=_foldCardTransform(isOpen,idx,seqCards.length);
+  c.classList.toggle('active', cid===activeId);
+  c.classList.toggle('inactivecard', !isFront);
+  c.style.width=CARDW+'px';
+  c.style.zIndex=String(idx+1);
   if(!isOpen && !isFront){ c.style.overflow='hidden'; c.style.pointerEvents='none'; }
-  const tt=titles[cid]||'Новая тропа'; const fav=favs[cid]; const icon=icons[cid]||'';
-  const iconHtml=_tabIconHtml(icon);
-  const starHtml = fav ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="#C9A03C" style="flex:0 0 auto"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8L3.5 9.7l5.9-.9Z"/></svg>' : '';
-  const vts=vtsh[cid]||'';
-  const vtHtml = vts ? '<span class="vtsh" title="'+esc(vts==='bad'?'VirusTotal: опасный сайт':(vts==='warn'?'VirusTotal: есть предупреждения':'VirusTotal: чисто'))+'"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l7.5 3v5.2c0 4.9-3.2 8.7-7.5 10.8C7.7 19.4 4.5 15.6 4.5 10.7V5.5z"/></svg></span>' : '';
-  if(vts==='bad') c.classList.add('vt-bad'); else if(vts==='warn') c.classList.add('vt-warn'); else if(vts==='ok') c.classList.add('vt-ok');
-  c.title=tt;
-  c.innerHTML='<span class="fav">'+iconHtml+'</span>'+starHtml+'<span class="t">'+esc(tt)+'</span>'+vtHtml+'<button class="x" title="Закрыть вкладку"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>';
-  c.addEventListener('click',function(e){
-   if(e.target.closest('.x')){ post({cmd:'close',id:cid}); return; }
-   _foldTouch(cid);
-   const wasOpen=(_openFoldHost===gk);
-   if(wasOpen && cid!==frontId){ _openFoldHost=null; _foldSuppressedHost=gk; if(_foldOpenTimer){ clearTimeout(_foldOpenTimer); _foldOpenTimer=null; } }
-   post({cmd:'activate',id:cid});
-   if(wasOpen && cid!==frontId) setTimeout(function(){ renderTabs(); },0);
-  });
-  c.addEventListener('auxclick',function(e){ if(e.button===1) post({cmd:'close',id:cid}); });
-  wrap.appendChild(c);
+  else { c.style.overflow=''; c.style.pointerEvents=''; }
+  const becomingFront=(!reduced && !isNew && !isOpen && prevFront && prevFront!==frontId && isFront);
+  if(isNew && isFront){
+   // Newest tab lands as the front card: slide in from the right and settle on top of the stack.
+   const fromT=_foldCardTransform(isOpen,idx,seqCards.length).replace('translate(','translateX(46px) translate(');
+   c.style.setProperty('--fv-from',fromT);
+   c.style.setProperty('--fv-to',toT);
+   c.style.transform=toT;
+   c.classList.remove('becoming-front');
+   void c.offsetWidth;
+   if(!reduced) c.classList.add('enter'); else c.classList.remove('enter');
+  } else if(isNew && !isFront && !isOpen && !reduced){
+  // Existing tab folds back into the stack behind the new front card.
+  const fromT=_foldCardTransform(true,idx,seqCards.length);
+  c.style.setProperty('--fv-from',fromT);
+  c.style.setProperty('--fv-to',toT);
+  c.style.transform=toT;
+  c.classList.remove('becoming-front');
+  void c.offsetWidth;
+  c.classList.add('enter');
+ } else if(becomingFront){
+   const fromT=_foldCardTransform(false,idx,seqCards.length);
+   const midT=_foldCardTransform(false,idx,seqCards.length);
+   c.style.setProperty('--fv-from',fromT);
+   c.style.setProperty('--fv-mid',midT);
+   c.style.setProperty('--fv-to',toT);
+   c.style.transform=toT;
+   c.classList.remove('enter');
+   void c.offsetWidth;
+   c.classList.add('becoming-front');
+  } else {
+   c.style.setProperty('--fv-to',toT);
+   if(c.style.transform!==toT){
+    if(c.classList.contains('enter')||c.classList.contains('becoming-front')){ c.classList.remove('enter','becoming-front'); void c.offsetWidth; }
+    c.style.transform=toT;
+   }
+  }
  });
- const cnt=document.createElement('div'); cnt.className='foldcnt'; cnt.textContent=String(ids.length); wrap.appendChild(cnt);
- wrap.addEventListener('mouseenter',function(){ _foldHoverHost=gk; _scheduleFold(gk); });
- wrap.addEventListener('mouseleave',function(){ if(_foldHoverHost===gk) _foldHoverHost=null; if(_foldSuppressedHost===gk) _foldSuppressedHost=null; _scheduleUnfold(gk); });
+ Object.keys(_foldDom).forEach(function(cid){
+  if(_foldDom[cid] && _foldDom[cid]._foldHost===gk && !seen[cid]){
+   const old=_foldDom[cid]; delete _foldDom[cid];
+   if(old.parentNode===wrap){
+    if(reduced){ old.remove(); }
+    else { old.classList.add('leaving'); old.style.pointerEvents='none'; setTimeout(function(){ if(old.parentNode) old.remove(); },240); }
+   }
+  }
+ });
+ let cnt=wrap.querySelector('.foldcnt');
+ if(!cnt){ cnt=document.createElement('div'); cnt.className='foldcnt'; wrap.appendChild(cnt); }
+ if(cnt.textContent!==String(ids.length)){
+  cnt.textContent=String(ids.length);
+  if(!reduced && prevFront){ cnt.classList.remove('pop'); void cnt.offsetWidth; cnt.classList.add('pop'); }
+ }
+ _foldFrontByHost[gk]=frontId;
+ _foldPrevOpen[gk]=isOpen;
  return wrap;
 }
+function _makeFoldWrap(gk, groupIds){
+ let wrap=tabsEl.querySelector('.foldwrap[data-host="'+gk+'"]');
+ if(!wrap){
+  wrap=document.createElement('div');
+  wrap.addEventListener('mouseenter',function(){ _foldHoverHost=gk; _scheduleFold(gk); });
+  wrap.addEventListener('mouseleave',function(){
+   if(_foldHoverHost===gk) _foldHoverHost=null;
+   if(_foldSuppressedHost===gk){
+    const sup=gk;
+    setTimeout(function(){
+     if(_foldSuppressedHost!==sup) return;
+     let still=false;
+     try{ still=document.querySelector('.foldwrap[data-host="'+sup+'"]:hover')!==null; }catch(e){}
+     if(!still) _foldSuppressedHost=null;
+    },180);
+   }
+   _scheduleUnfold(gk);
+  });
+ }
+ return _syncFoldWrap(wrap,gk,groupIds);
+}
+function _cleanupFoldDom(){
+ Object.keys(_foldDom).forEach(function(cid){
+  const el=_foldDom[cid];
+  if(!el) return;
+  if(!titles[cid] || !hosts[cid] || el._foldHost!==_foldKey(cid) || !el.isConnected){
+   delete _foldDom[cid];
+  }
+ });
+}
 function renderTabs(){
- tabsEl.innerHTML='';
+ try{ _cleanupFoldDom(); }catch(e){}
  const _order=Object.keys(titles);
  const _groups={};
  _order.forEach(function(id){ const k=_foldKey(id); if(k) (_groups[k]=_groups[k]||[]).push(id); });
  Object.keys(_groups).forEach(function(k){ if(_groups[k].length<2) delete _groups[k]; });
+ // Keep fold wraps in the DOM across renders so width and transform transitions can run.
+ tabsEl.querySelectorAll(':scope > .tab').forEach(function(el){ el.remove(); });
+ tabsEl.querySelectorAll(':scope > .foldwrap').forEach(function(el){ if(!_groups[el.dataset.host]) el.remove(); });
  const _renderedGroup={};
  _order.forEach(id=>{
   const _fk=_foldKey(id);
@@ -526,7 +652,7 @@ function addPage(id){
 }
 function removePage(id){
   const p=pagesEl.querySelector('[data-id="'+id+'"]'); if(p) p.remove();
-  delete titles[id]; delete favs[id]; delete icons[id]; delete vtsh[id]; delete hosts[id]; delete _foldSeq[id];
+  delete titles[id]; delete favs[id]; delete icons[id]; delete vtsh[id]; delete hosts[id]; delete _foldSeq[id]; if(typeof _foldDom!=='undefined') delete _foldDom[id];
   if(activeId===id) activeId=null;
   renderTabs();
 }
