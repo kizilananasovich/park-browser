@@ -74,7 +74,7 @@ body.dark .tab.active{background:var(--panel)}
 .tab .x:hover{background:rgba(31,42,36,.12);opacity:1}
 body.dark .tab .x:hover{background:rgba(255,255,255,.15)}
 /* Folding: tabs with the same host collect into a small stack. Newest or last-activated stays in front. Hover fans it open. Click folds it back. */
-.foldwrap{position:relative;flex:0 0 auto;height:38px;transition:width .42s cubic-bezier(.25,.9,.3,1)}
+.foldwrap{position:relative;flex:0 0 auto;height:38px}
 .fcard{position:absolute;left:0;bottom:0;height:34px;display:flex;align-items:center;gap:8px;padding:0 6px 0 13px;box-sizing:border-box;border-radius:12px 14px 6px 6px;cursor:pointer;color:var(--stone);font-size:12.5px;background:var(--panel);border:1px solid var(--line);border-bottom:none;box-shadow:var(--shadow-sm);will-change:transform;transition:transform .42s cubic-bezier(.25,.9,.3,1),opacity .28s ease,background .15s ease,color .15s ease,box-shadow .28s ease}
 @keyframes parkFoldIn{0%{opacity:0;transform:var(--fv-from,none) scale(.82)}55%{opacity:1}100%{opacity:1;transform:var(--fv-to,none) scale(1)}}
 @keyframes parkFoldFront{0%{transform:var(--fv-from,none) scale(.96)}55%{transform:var(--fv-mid,none) scale(1.045)}100%{transform:var(--fv-to,none) scale(1)}}
@@ -103,8 +103,13 @@ body.dark .foldcnt{background:#23402E;color:#E8F0E2;border-color:var(--mist)}
 .foldcnt{transition:opacity .22s ease,transform .22s ease}
 .foldwrap.open .foldcnt{opacity:0;pointer-events:none}
 .foldwrap.open .fcard{box-shadow:var(--shadow)}
+.foldwrap{transition:width .42s cubic-bezier(.25,.9,.3,1),transform .13s ease-in-out}
+.foldwrap.shaking.shake-l{transform:translateX(-3px)}
+.foldwrap.shaking.shake-r{transform:translateX(3px)}
+@keyframes parkFoldOpenHint{0%{transform:var(--fv-to,none) translateX(0)}25%{transform:var(--fv-to,none) translateX(-2px)}75%{transform:var(--fv-to,none) translateX(2px)}100%{transform:var(--fv-to,none) translateX(0)}}
+.foldwrap.open .fcard.fold-front.open-hint{animation:parkFoldOpenHint .22s ease-in-out 2}
 .fcard.leaving{opacity:0!important;transition:transform .24s ease,opacity .24s ease}
-@media (prefers-reduced-motion: reduce){.fcard,.foldwrap,.foldcnt{transition:none!important}.fcard.enter,.fcard.becoming-front,.foldcnt.pop{animation:none!important}}
+@media (prefers-reduced-motion: reduce){.fcard,.foldwrap,.foldcnt{transition:none!important}.fcard.enter,.fcard.becoming-front,.foldcnt.pop,.foldwrap.open .fcard.fold-front.open-hint{animation:none!important}}
 #winbtns{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin-bottom:6px}
 .winbtn{width:34px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 auto;box-shadow:var(--shadow-sm);transition:transform .12s ease,background .15s ease,color .15s ease}
 .winbtn:hover{background:var(--mist)}
@@ -415,6 +420,7 @@ let activeId=null;
 const titles={}, favs={}, icons={}, vtsh={}, hosts={};
 const _foldSeq={}; let _foldCounter=0; let _openFoldHost=null; let _foldOpenTimer=null; let _foldCloseTimer=null; let _foldHoverHost=null; let _foldSuppressedHost=null;
 const _foldDom={}; let _foldFrontByHost={}; let _foldPrevOpen={}; let _foldReducedMotion=null;
+const _foldShake={};
 function _normalizeHost(h){ h=String(h||'').trim().toLowerCase(); try{ if(h.indexOf('://')>=0) h=new URL(h).hostname; }catch(e){} if(h.startsWith('www.')) h=h.slice(4); if(h.endsWith('.')) h=h.slice(0,-1); return h; }
 function _foldKey(id){ return _normalizeHost(hosts[id]||''); }
 function _foldOrder(ids){ return ids.slice().sort(function(a,b){ return (_foldSeq[a]||0)-(_foldSeq[b]||0); }); }
@@ -426,8 +432,60 @@ function renderFavIcon(on){
   p.setAttribute('fill', on?'currentColor':'none');
   $('fav').classList.toggle('on', !!on);
 }
-function _scheduleFold(host){ if(_foldSuppressedHost===host) return; if(_foldCloseTimer){ clearTimeout(_foldCloseTimer); _foldCloseTimer=null; } if(_foldOpenTimer){ clearTimeout(_foldOpenTimer); _foldOpenTimer=null; } _foldOpenTimer=setTimeout(function(){ if(_foldSuppressedHost===host){ return; } if(_openFoldHost!==host){ _openFoldHost=host; renderTabs(); } },90); }
+function _scheduleFold(host){ if(_foldSuppressedHost===host) return; if(_foldCloseTimer){ clearTimeout(_foldCloseTimer); _foldCloseTimer=null; } if(_openFoldHost!==host){ _openFoldHost=host; renderTabs(); } }
 function _scheduleUnfold(host){ if(_foldOpenTimer){ clearTimeout(_foldOpenTimer); _foldOpenTimer=null; } if(_foldCloseTimer){ clearTimeout(_foldCloseTimer); _foldCloseTimer=null; } _foldCloseTimer=setTimeout(function(){ if(_openFoldHost===host){ _openFoldHost=null; renderTabs(); } },260); }
+function _foldWrapOf(host){ try{ return tabsEl.querySelector('.foldwrap[data-host="'+host+'"]'); }catch(e){ return null; } }
+function _foldShakeEnd(host){
+ const s=_foldShake[host]; const w=_foldWrapOf(host);
+ if(w){ w.classList.remove('shaking','shake-l','shake-r'); }
+ if(s){ s.dir=0; s.turns=0; s.lastTurn=0; s.anchorX=null; s.curX=null; s.extremeX=null; if(s.openTimer){ clearTimeout(s.openTimer); s.openTimer=null; } }
+}
+function _foldShakeMove(host,clientX,now){
+ if(_openFoldHost===host || _foldSuppressedHost===host) return;
+ let s=_foldShake[host];
+ if(!s){ s=_foldShake[host]={dir:0,turns:0,lastTurn:0,anchorX:null,curX:null,extremeX:null,openTimer:null,releaseTimer:null}; }
+ if(s.anchorX===null || s.anchorX===undefined){ s.anchorX=clientX; s.curX=clientX; s.extremeX=clientX; s.dir=0; s.turns=0; return; }
+ const w=_foldWrapOf(host);
+ const TH=14;
+ let moved=false;
+ if(s.dir>=0 && clientX>s.extremeX) s.extremeX=clientX;
+ if(s.dir<=0 && clientX<s.extremeX) s.extremeX=clientX;
+ const fromExtreme = s.dir===1 ? (s.extremeX-clientX) : (s.dir===-1 ? (clientX-s.extremeX) : 0);
+ if(s.dir!==0 && fromExtreme>=TH){
+  if(now-s.lastTurn>900) s.turns=1; else s.turns++;
+  s.lastTurn=now;
+  s.dir=-s.dir;
+  s.extremeX=clientX;
+  moved=true;
+  if(s.turns>=2 && !s.openTimer){
+   s.openTimer=setTimeout(function(){
+    s.openTimer=null;
+    if(_foldSuppressedHost===host || _openFoldHost===host){ _foldShakeEnd(host); return; }
+    _foldShakeEnd(host);
+    _scheduleFold(host);
+    const w2=_foldWrapOf(host);
+    if(w2 && !_prefersReducedMotion()){ const fc=w2.querySelector('.fcard.fold-front'); if(fc){ fc.classList.remove('open-hint'); void fc.offsetWidth; fc.classList.add('open-hint'); setTimeout(function(){ fc.classList.remove('open-hint'); },500); } }
+   },60);
+  }
+ } else if(s.dir===0){
+  const d0=clientX-s.anchorX;
+  if(Math.abs(d0)>=TH){
+   s.dir=d0>0?1:-1;
+   s.extremeX=clientX;
+   s.lastTurn=now;
+   moved=true;
+  }
+ }
+ if(Math.abs(clientX-s.curX)>=3) moved=true;
+ s.curX=clientX;
+ if(w && !_prefersReducedMotion() && moved){
+  w.classList.add('shaking');
+  w.classList.toggle('shake-r', s.dir>=0);
+  w.classList.toggle('shake-l', s.dir<0);
+  if(s.releaseTimer) clearTimeout(s.releaseTimer);
+  s.releaseTimer=setTimeout(function(){ _foldShakeEnd(host); },170);
+ }
+}
 function _tabIconHtml(icon){ const PARKMARK='<span class="parkmark"><svg viewBox="0 0 26 26" preserveAspectRatio="none"><path d="M7.2 26.8V5.4h11.6V26.8" fill="none" stroke="#F7F9F1" stroke-width="2.0"/></svg></span>'; const GLOBE='<span class="globe"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.3 3.8 5.2 3.8 8.5s-1.3 6.2-3.8 8.5c-2.5-2.3-3.8-5.2-3.8-8.5S9.5 5.8 12 3.5z"/></svg></span>'; return icon==='park' ? PARKMARK : (icon ? '<img alt="" src="'+esc(icon)+'">' : GLOBE); }
 function _prefersReducedMotion(){ if(_foldReducedMotion===null){ try{ _foldReducedMotion=window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ _foldReducedMotion=false; } } return !!_foldReducedMotion; }
 function _foldCardTransform(isOpen,idx,count){
@@ -458,7 +516,8 @@ function _makeFoldCard(gk,cid,frontId){
  };
  update();
  c.addEventListener('click',function(e){
-  if(e.target.closest('.x')){ post({cmd:'close',id:cid}); return; }
+  c._foldHandled=true; setTimeout(function(){ c._foldHandled=false; },350);
+   if(e.target.closest('.x')){ post({cmd:'close',id:cid}); return; }
   _foldTouch(cid);
   const wasOpen=(_openFoldHost===gk);
   const curFront=c._foldFrontId||frontId;
@@ -497,10 +556,12 @@ function _syncFoldWrap(wrap,gk,groupIds){
   if(c.parentNode!==wrap) wrap.appendChild(c);
   const toT=_foldCardTransform(isOpen,idx,seqCards.length);
   c.classList.toggle('active', cid===activeId);
+   c.classList.toggle('fold-front', isFront);
   c.classList.toggle('inactivecard', !isFront);
   c.style.width=CARDW+'px';
   c.style.zIndex=String(idx+1);
-  if(!isOpen && !isFront){ c.style.overflow='hidden'; c.style.pointerEvents='none'; }
+  if(isOpen){ c.style.overflow=''; c.style.pointerEvents='auto'; }
+   else if(!isFront){ c.style.overflow='hidden'; c.style.pointerEvents='none'; }
   else { c.style.overflow=''; c.style.pointerEvents=''; }
   const becomingFront=(!reduced && !isNew && !isOpen && prevFront && prevFront!==frontId && isFront);
   if(isNew && isFront){
@@ -562,9 +623,31 @@ function _makeFoldWrap(gk, groupIds){
  let wrap=tabsEl.querySelector('.foldwrap[data-host="'+gk+'"]');
  if(!wrap){
   wrap=document.createElement('div');
-  wrap.addEventListener('mouseenter',function(){ _foldHoverHost=gk; _scheduleFold(gk); });
+  wrap.addEventListener('click',function(e){
+   const cardEl=e.target.closest ? e.target.closest('.fcard') : null;
+   if(!cardEl || wrap.contains(cardEl)===false) return;
+   if(cardEl._foldHandled) return;
+   cardEl._foldHandled=true;
+   setTimeout(function(){ cardEl._foldHandled=false; },350);
+   const cid2=cardEl.dataset.id; if(!cid2 || e.target.closest('.x')) return;
+   _foldTouch(cid2);
+   const gk2=wrap.dataset.host;
+   const wasOpen2=(_openFoldHost===gk2);
+   const curFront2=cardEl._foldFrontId||null;
+   if(wasOpen2 && cid2!==curFront2){ _openFoldHost=null; _foldSuppressedHost=gk2; }
+   post({cmd:'activate',id:cid2});
+   if(wasOpen2 && cid2!==curFront2) setTimeout(function(){ renderTabs(); },0);
+  });
+  wrap.addEventListener('auxclick',function(e){ if(e.button===1){ const cardEl=e.target.closest ? e.target.closest('.fcard') : null; if(cardEl && cardEl.dataset.id && !e.target.closest('.x')) post({cmd:'close',id:cardEl.dataset.id}); } });
+  wrap.addEventListener('mouseenter',function(){
+   _foldHoverHost=gk;
+   const s=_foldShake[gk];
+   if(s){ s.dir=0; s.turns=0; s.lastTurn=0; s.anchorX=null; s.curX=null; s.extremeX=null; if(s.openTimer){ clearTimeout(s.openTimer); s.openTimer=null; } }
+  });
+  wrap.addEventListener('mousemove',function(e){ _foldShakeMove(gk, e.clientX, (e.timeStamp||Date.now())); });
   wrap.addEventListener('mouseleave',function(){
    if(_foldHoverHost===gk) _foldHoverHost=null;
+   _foldShakeEnd(gk);
    if(_foldSuppressedHost===gk){
     const sup=gk;
     setTimeout(function(){
