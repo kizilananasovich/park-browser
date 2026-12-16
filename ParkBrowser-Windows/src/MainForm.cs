@@ -32,7 +32,7 @@ public partial class MainForm : Form
         _brandCompact = compact;
         UiJs($"window.parkUI.setBrandCompact({compact.ToString().ToLowerInvariant()});");
     }
-    private sealed class TabState { public string Id=""; public WebView2 View=null!; public CoreWebView2? Core; public string MediaJson=""; public long MediaSeq; public int CookieCount; public bool CookiePolling; public string CookieHost=""; public string CertProblem=""; }
+    private sealed class TabState { public string Id=""; public WebView2 View=null!; public CoreWebView2? Core; public string MediaJson=""; public long MediaSeq; public int CookieCount; public bool CookiePolling; public string CookieHost=""; public string CertProblem=""; public string Host=""; }
     private sealed class UiCmd { public string cmd=""; public string? id; public string? text; public string? val; public string? user; public string? pass; public string? day; public bool on; }
     // ---- Park dialogs (replace Chromium permission / script / auth prompts) ----
     private sealed class PendingDialog
@@ -55,6 +55,30 @@ public partial class MainForm : Form
         try { var u = new Uri(uri ?? ""); return u.IsAbsoluteUri ? u.Scheme + "://" + u.Host + (u.Port > 0 && !u.IsDefaultPort ? ":" + u.Port : "") : (uri ?? ""); } catch { return uri ?? ""; }
     }
     private static string HostOf(string? uri) { try { return new Uri(uri ?? "").Host; } catch { return uri ?? ""; } }
+private static string TabFoldHost(string? src)
+{
+ // Folding key: real host only. Internal Park pages and empty sources never fold.
+ try {
+  if (string.IsNullOrWhiteSpace(src)) return "";
+  var s = src.Trim();
+  if (s.StartsWith("park://", StringComparison.OrdinalIgnoreCase) || s.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || s.StartsWith("file://", StringComparison.OrdinalIgnoreCase)) return "";
+  if (s.Contains("park.local") || s.Contains("start.html") || s.Contains("menu.html") || s.Contains("library.html") || s.Contains("downloads.html") || s.Contains("history.html") || s.Contains("timemachine.html")) return "";
+  var h = new Uri(s).Host;
+  if (string.IsNullOrWhiteSpace(h)) return "";
+  h = h.Trim().ToLowerInvariant();
+  if (h.StartsWith("www.")) h = h.Substring(4);
+  if (h.EndsWith(".")) h = h.Substring(0, h.Length - 1);
+  return h;
+ } catch { return ""; }
+}
+private void PushTabHost(string? id)
+{
+ if (string.IsNullOrEmpty(id) || !_tabsById.TryGetValue(id, out var st)) return;
+ string src = "";
+ try { src = st.View?.Source?.ToString() ?? ""; } catch { }
+ st.Host = TabFoldHost(src);
+ try { UiJs($"window.parkUI.setHost({J(id)},{J(st.Host)});"); } catch { }
+}
     private static (string title, string desc, string icon) PermText(CoreWebView2PermissionKind k) => k switch
     {
         CoreWebView2PermissionKind.Geolocation => ("Ваше местоположение", "Сайт сможет определять, где вы находитесь. Это нужно картам, погоде и доставке.", "geolocation"),
@@ -1804,6 +1828,7 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
                 if (isStart && id == _activeId) { SetAddr(""); UiJs($"window.parkUI.setTitle({J(id)},{J("Новая тропа")});"); UiJs("window.parkUI.focusAddr();"); }
                 try { if (isStart) { _ = PushNotifCountToStartTabAsync(id, _parkNotifs.Count); } } catch { }
                 try { PushAddrLeadFor(id); } catch { }
+try { PushTabHost(id); } catch { }
                 var title = src;
                 try { var dt = core.DocumentTitle; if (!string.IsNullOrWhiteSpace(dt)) title = dt; } catch { }
                 if (isStart) title = "Новая тропа";
@@ -1830,6 +1855,7 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
                 var src = view.Source?.ToString() ?? "";
                 if (id == _activeId) SetAddr(AddrForSource(src));
                 PushAddrLeadFor(id);
+ PushTabHost(id);
                 RefreshFavFor(id); RefreshBrandCompact();
             } catch { }
         };
@@ -2028,6 +2054,7 @@ window.alert = function(m){ try{ window.chrome.webview.postMessage(JSON.stringif
         PushMediaFor(id);
         PushCookiesFor(id);
         PushAddrLeadFor(id);
+ PushTabHost(id);
         RefreshNavFor(id); RefreshFavFor(id); RefreshBrandCompact();
         try { _ = RefreshCookiesAsync(id); } catch { }
     }
