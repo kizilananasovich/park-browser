@@ -930,7 +930,7 @@ function _renderConnRows(){
   }
   if(connDot) connDot.classList.toggle('on', !!i.bypass);
 }
-function showConnInfo(info){ _connInfo=info||{}; _renderConnRows(); openConnPop(); }
+function showConnInfo(info){ _connInfo=info||{}; _renderConnRows(); if(connPop && !connPop.classList.contains('show')) openConnPop(true); }
 function openConnPop(force){
   if(!connPop) return;
   const show=(typeof force==='boolean')?force:!connPop.classList.contains('show');
