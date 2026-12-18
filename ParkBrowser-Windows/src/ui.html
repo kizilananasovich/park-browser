@@ -1298,7 +1298,13 @@ $('winMin').onclick=()=>post({cmd:'win-min'});
 $('winMax').onclick=()=>post({cmd:'win-max'});
 $('winClose').onclick=()=>post({cmd:'win-close'});
 // Empty field + Enter/Go opens the selected engine's own page (host decides which).
-function _submitAddr(){ const v=addr.value.trim(); post(v?{cmd:'goto',id:activeId,text:v}:{cmd:'goto-home',id:activeId}); }
+function _submitAddr(){
+  const v=addr.value.trim();
+  // Release focus first: setAddr() ignores updates while the field is focused, so the
+  // new page's URL would never reach the bar until another tab was opened and returned to.
+  try{ addr.blur(); }catch(e){}
+  post(v?{cmd:'goto',id:activeId,text:v}:{cmd:'goto-home',id:activeId});
+}
 $('go').onclick=_submitAddr;
 addr.addEventListener('focus',_refreshGo);
 addr.addEventListener('blur',_refreshGo);
