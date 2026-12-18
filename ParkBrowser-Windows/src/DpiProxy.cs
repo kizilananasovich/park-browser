@@ -359,7 +359,20 @@ public sealed class DpiProxy : IDisposable
 
     public string? StrategyFor(string host)
     {
-        lock (_lock) { return _hostStrategy.TryGetValue(host.ToLowerInvariant(), out var s) ? s : null; }
+        // Suffix match, like the bypass list: a strategy pinned for youtube.com
+        // must also serve www.youtube.com and m.youtube.com.
+        host = (host ?? "").Trim().ToLowerInvariant();
+        lock (_lock)
+        {
+            string? best = null; int bestLen = -1;
+            foreach (var kv in _hostStrategy)
+            {
+                if (kv.Value == null) continue;
+                if (host != kv.Key && !host.EndsWith("." + kv.Key)) continue;
+                if (kv.Key.Length > bestLen) { best = kv.Value; bestLen = kv.Key.Length; }
+            }
+            return best;
+        }
     }
 
     public void SetStrategy(string host, string? strategy)

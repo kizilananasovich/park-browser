@@ -1196,24 +1196,48 @@ private void DragWindow()
     {
         try {
             if (_dpi == null) return;
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var found = await _dpi.ProbeAsync(host, 443, cts.Token);
-            if (!string.IsNullOrEmpty(found))
+            // A site is not one host: YouTube serves pages from www.youtube.com and media
+            // from googlevideo.com, so probe the real page host plus its media siblings.
+            var targets = new List<string> { host };
+            foreach (var extra in MediaSiblings(host))
+                if (!targets.Contains(extra, StringComparer.OrdinalIgnoreCase)) targets.Add(extra);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var results = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in targets)
             {
-                _dpi.SetStrategy(host, found);
+                if (cts.IsCancellationRequested) break;
+                var found = await _dpi.ProbeAsync(t, 443, cts.Token);
+                if (!string.IsNullOrEmpty(found)) results[t] = found;
+            }
+            if (results.Count > 0)
+            {
                 try {
                     var lines = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var pair in (Store.Settings.DpiStrategyByHost ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
                     { var i = pair.IndexOf('='); if (i > 0) lines[pair.Substring(0, i).Trim()] = pair.Substring(i + 1).Trim(); }
-                    lines[host] = found;
+                    foreach (var kv in results) { _dpi.SetStrategy(kv.Key, kv.Value); lines[kv.Key] = kv.Value; }
                     Store.Settings.DpiStrategyByHost = string.Join("\n", lines.Select(kv => kv.Key + "=" + kv.Value));
                     Store.SaveSettings();
                 } catch { }
-                ShowParkToast("Обход DPI", $"Работает стратегия {found} для {host}. Включена на всём домене.", "check", 4200);
+                var best = results.OrderByDescending(kv => kv.Key.Length).First();
+                ShowParkToast("Обход DPI", $"Работает стратегия {best.Value} для {best.Key}. Включена на всём домене.", "check", 4200);
             }
-            else ShowParkToast("Обход DPI", $"Ни одна стратегия не получила ответ от {host}. Возможно, блокировка не по DPI.", "warn", 4500);
+            else ShowParkToast("Обход DPI", $"Ни одна стратегия не завершила рукопожатие с {host}. Возможно, блокировка не по DPI.", "warn", 4500);
             _ = PushConnInfo();
         } catch { }
+    }
+    // Extra hosts that carry a site's media, so the bypass covers what actually loads video.
+    private static IEnumerable<string> MediaSiblings(string site)
+    {
+        site = (site ?? "").ToLowerInvariant();
+        if (site.EndsWith("youtube.com")) return new[] { "www.youtube.com", "googlevideo.com" };
+        if (site.EndsWith("vk.com") || site.EndsWith("vkvideo.ru")) return new[] { "sun9-1.userapi.com", "vkvideo.ru" };
+        if (site.EndsWith("rutube.ru")) return new[] { "cdn.rutube.ru" };
+        if (site.EndsWith("twitch.tv")) return new[] { "ttvnw.net" };
+        if (site.EndsWith("discord.com")) return new[] { "cdn.discordapp.com", "gateway.discord.gg" };
+        if (site.EndsWith("spotify.com")) return new[] { "audio4-fa.scdn.co" };
+        if (site.EndsWith("soundcloud.com")) return new[] { "cf-media.sndcdn.com" };
+        return Array.Empty<string>();
     }
 
 
