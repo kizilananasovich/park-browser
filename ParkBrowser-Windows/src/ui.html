@@ -226,8 +226,9 @@ body.dark #go{background:var(--leaf);color:#16251A}
 #statusbar .dot{
   width:7px;height:7px;border-radius:50%;background:var(--leaf);flex:0 0 auto;cursor:pointer;
   /* Invisible hit area: a 7px dot is too small to click, and the caption-zone hole
-     below matches this padding box. */
-  padding:6px;box-sizing:content-box;background-clip:content-box;
+     below matches this padding box. It is a <button> so the window-drag handler
+     ignores presses on it (the status bar itself is a drag spot). */
+  padding:6px;box-sizing:content-box;background-clip:content-box;border:none;
   transition:transform .15s ease,box-shadow .15s ease;
 }
 #statusbar .dot:hover{transform:scale(1.35);box-shadow:0 0 0 3px rgba(127,176,105,.22)}
@@ -447,7 +448,7 @@ body.dark #parkNotifDrawer .ditem:hover{background:rgba(127,176,105,.12)}
   </div>
 </div>
 <div id="pages"></div>
-<div id="statusbar"><span class="dot"></span><span class="load"><i></i></span><span id="cookies" title="Cookie этого сайта" aria-hidden="true"><span class="ce">🍪</span><span class="cn" id="cookieCount">0</span></span><span id="status">Готово</span><div id="media" aria-hidden="true"><span class="mbadge" title="Медиа">Медиа</span><span class="now"><span class="t" id="mediaTitle"></span><span class="s" id="mediaSub"></span></span><span class="eq"><i></i><i></i><i></i></span><span class="spin" aria-hidden="true"></span><span class="acts"><button class="mbtn" id="mediaPrev" title="Предыдущий трек" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h2.4v14H7zM19 5.2v13.6L10.2 12z"/></svg></button><button class="mbtn main" id="mediaToggle" title="Пауза / играть"><svg id="mediaToggleIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5h3.6v15H7zM13.4 4.5H17v15h-3.6z"/></svg></button><button class="mbtn" id="mediaNext" title="Следующий трек" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M14.6 5H17v14h-2.4zM5 5.2v13.6L13.8 12z"/></svg></button></span></div></div>
+<div id="statusbar"><button class="dot" type="button" title="Информация о соединении" aria-label="Информация о соединении"></button><span class="load"><i></i></span><span id="cookies" title="Cookie этого сайта" aria-hidden="true"><span class="ce">🍪</span><span class="cn" id="cookieCount">0</span></span><span id="status">Готово</span><div id="media" aria-hidden="true"><span class="mbadge" title="Медиа">Медиа</span><span class="now"><span class="t" id="mediaTitle"></span><span class="s" id="mediaSub"></span></span><span class="eq"><i></i><i></i><i></i></span><span class="spin" aria-hidden="true"></span><span class="acts"><button class="mbtn" id="mediaPrev" title="Предыдущий трек" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h2.4v14H7zM19 5.2v13.6L10.2 12z"/></svg></button><button class="mbtn main" id="mediaToggle" title="Пауза / играть"><svg id="mediaToggleIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5h3.6v15H7zM13.4 4.5H17v15h-3.6z"/></svg></button><button class="mbtn" id="mediaNext" title="Следующий трек" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M14.6 5H17v14h-2.4zM5 5.2v13.6L13.8 12z"/></svg></button></span></div></div>
 <div id="parkScrim" class="park-scrim" aria-hidden="true">
   <div class="park-card" role="dialog" aria-modal="true" aria-labelledby="parkDlgTitle">
     <h3 id="parkDlgTitle">Запрос сайта</h3>
@@ -1335,6 +1336,9 @@ document.addEventListener('pointerdown',e=>{
   if(e.button!==0 || e.pointerType==='touch') return;
   const t=e.target;
   if(t.closest && t.closest('input,textarea,select')) return;
+  // The connection dot sits in the bottom strip: an edge press there would
+  // start a window resize instead of opening its panel.
+  if(t.closest && t.closest('#statusbar .dot')) return;
   _edgePressed = _edgeHit(e.clientX,e.clientY) || '';
 },true);
 function _isDragSpot(t){
