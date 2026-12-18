@@ -261,6 +261,8 @@ body.dark #go{background:var(--leaf);color:#16251A}
 #connPop .switch .th{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(31,42,36,.25);transition:left .18s cubic-bezier(.2,.9,.3,1.15)}
 #connPop .switch input:checked ~ .tr{background:var(--leaf)}
 #connPop .switch input:checked ~ .th{left:23px}
+#connPop .cp-toggle.white{background:rgba(122,167,93,.10);border-color:rgba(122,167,93,.35)}
+#connPop .cp-toggle.white .cp-tx span{color:var(--leaf)}
 body.dark #connPop .switch .tr{background:#3A4A3E}
 @media (prefers-reduced-motion: reduce){#connPop{transition:none}}
 /* Cookie counter (left, before status text): emoji sits tight against the number. */
@@ -937,8 +939,10 @@ function _renderConnRows(){
   }
   const note=$('connDpiNote');
   if(note) note.textContent = i.excluded
-    ? 'Сайт доступен в РФ, обход не нужен'
+    ? 'Это сайт из белого списка'
     : 'Обход DPI для всего домена этой страницы';
+  const row=$('connDpiRow');
+  if(row) row.classList.toggle('white', !!i.excluded);
   if(connDot) connDot.classList.toggle('on', !!i.bypass);
 }
 function showConnInfo(info){ _connInfo=info||{}; _renderConnRows(); if(connPop && !connPop.classList.contains('show')) openConnPop(true); }
