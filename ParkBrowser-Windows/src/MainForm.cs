@@ -785,6 +785,7 @@ private void DragWindow()
         try { ParkTheme.Dark = SystemPrefersDark(); } catch { }
         BuildUi();
         Blocker.LoadCustom();
+        StartDpiProxy();
         try { Shown += (_,_) => { AdoptRealFrameStyle(); KillDwmBorder(); }; } catch { }
         try { HandleCreated += (_,_) => AdoptRealFrameStyle(); } catch { }
         Load += async (_,_) => { await EnsureHostAsync(); };
@@ -799,6 +800,47 @@ private void DragWindow()
         catch { }
         finally { _tabEnvLock.Release(); }
         return _tabEnv;
+    }
+
+    // ---- In-browser DPI bypass ----
+    // A local CONNECT proxy relays every request. For hosts on the bypass list it
+    // reshapes the first TLS flight (split/disorder/...), which defeats SNI-based DPI.
+    // The proxy runs from startup so toggling works without restarting WebView2.
+    private const int DpiProxyPort = 47185;
+    private static bool _dpiAvailable;
+    private static DpiProxy? _dpi;
+    private void StartDpiProxy()
+    {
+        try {
+            var dpi = new DpiProxy(DpiProxyPort);
+            foreach (var h in (Store.Settings.DpiBypassHosts ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                dpi.BypassHosts.Add(h.ToLowerInvariant());
+            foreach (var pair in (Store.Settings.DpiStrategyByHost ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var i = pair.IndexOf('=');
+                if (i > 0) dpi.SetStrategy(pair.Substring(0, i).Trim(), pair.Substring(i + 1).Trim());
+            }
+            dpi.Log += msg => { try { BeginInvoke(() => ShowParkToast("Обход DPI", msg, "check", 3200)); } catch { } };
+            dpi.Start();
+            _dpi = dpi;
+            _dpiAvailable = dpi.Started;
+            if (!_dpiAvailable) { try { dpi.Dispose(); } catch { } _dpi = null; }
+        } catch { _dpi = null; _dpiAvailable = false; }
+    }
+    public static string? DpiEnvironmentArgs()
+    {
+        try {
+            if (!_dpiAvailable) return null;
+            return $"--proxy-server=http://127.0.0.1:{DpiProxyPort} --disable-quic";
+        } catch { return null; }
+    }
+    private void SaveDpiSettings()
+    {
+        try {
+            if (_dpi == null) return;
+            Store.Settings.DpiBypassHosts = string.Join("\n", _dpi.BypassHosts.OrderBy(x => x));
+            Store.SaveSettings();
+        } catch { }
     }
 
     // Explicit named environments: WebView2 processes show up in Task Manager grouped
@@ -839,10 +881,12 @@ private void DragWindow()
             var folder = Path.Combine(Store.DataDir, folderName);
             Directory.CreateDirectory(folder);
             var dnsArgs = DnsEnvironmentArgs();
+            var proxyArgs = DpiEnvironmentArgs();
+            var allArgs = string.Join(" ", new[] { dnsArgs, proxyArgs }.Where(a => !string.IsNullOrWhiteSpace(a)));
             CoreWebView2EnvironmentOptions? opts = null;
-            if (!string.IsNullOrWhiteSpace(dnsArgs)) {
+            if (!string.IsNullOrWhiteSpace(allArgs)) {
                 opts = new CoreWebView2EnvironmentOptions();
-                opts.AdditionalBrowserArguments = dnsArgs;
+                opts.AdditionalBrowserArguments = allArgs;
             }
             return await CoreWebView2Environment.CreateAsync(null, folder, opts);
         } catch { return null; }
@@ -1055,6 +1099,124 @@ private void DragWindow()
         } catch { }
     }
 
+    // ---- Connection info popup (status bar, bottom-left) ----
+    private async Task PushConnInfo()
+    {
+        try {
+            var st = _activeId != null && _tabsById.TryGetValue(_activeId, out var s1) ? s1 : null;
+            string src = "";
+            try { src = ViewOf(_activeId)?.Source?.ToString() ?? ""; } catch { }
+            string host = "";
+            try { if (!string.IsNullOrEmpty(src)) host = new Uri(src).Host; } catch { }
+            string ip = "";
+            if (!string.IsNullOrWhiteSpace(host))
+            {
+                try {
+                    var addrs = await System.Net.Dns.GetHostAddressesAsync(host);
+                    ip = addrs.Where(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork).Select(a => a.ToString()).FirstOrDefault()
+                        ?? addrs.Select(a => a.ToString()).FirstOrDefault() ?? "";
+                } catch { }
+            }
+            bool doh = Store.Settings.DnsSec;
+            bool dpiOn = _dpiAvailable && _dpi != null && !string.IsNullOrEmpty(host) && _dpi.MatchesBypass(host);
+            string strat = (_dpi != null && !string.IsNullOrEmpty(host)) ? (_dpi.StrategyFor(host) ?? "") : "";
+            var payload = new {
+                host = host,
+                ip = ip,
+                scheme = TryScheme(src),
+                secure = st != null ? ConnectionTextFor(src, st) : "",
+                proxy = _dpiAvailable ? $"локальный прокси 127.0.0.1:{DpiProxyPort}" : "не активен",
+                dpi = dpiOn ? (string.IsNullOrEmpty(strat) ? "включён (авто-стратегия)" : "включён: " + strat) : "выключен",
+                vpn = HasVpnAdapter() ? "найден сетевой адаптер VPN" : "VPN не обнаружен",
+                doh = doh ? "DNS-over-HTTPS" : "системный DNS",
+                bypass = dpiOn,
+                canBypass = _dpiAvailable && !string.IsNullOrEmpty(host)
+            };
+            UiJs($"window.parkUI.showConnInfo({JsonSerializer.Serialize(payload)});");
+        } catch { }
+    }
+    private static string TryScheme(string src)
+    {
+        try { return new Uri(src).Scheme; } catch { return ""; }
+    }
+    private static bool HasVpnAdapter()
+    {
+        try {
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+                var t = ni.NetworkInterfaceType;
+                var n = (ni.Name + " " + ni.Description).ToLowerInvariant();
+                if (t == System.Net.NetworkInformation.NetworkInterfaceType.Tunnel) return true;
+                if (n.Contains("vpn") || n.Contains("wireguard") || n.Contains("openvpn") || n.Contains("tap-") || n.Contains("tun")) return true;
+            }
+        } catch { }
+        return false;
+    }
+    // Toggle: turn packet-analysis exclusion on for the active tab's whole host.
+    // On enable, probe strategies until one gets a server answer, then pin it to that host.
+    // Site key for the bypass list: the whole domain, not one subdomain.
+    // www.youtube.com / music.youtube.com both become youtube.com.
+    private static string SiteKey(string host)
+    {
+        host = (host ?? "").Trim().ToLowerInvariant().TrimEnd('.');
+        if (string.IsNullOrEmpty(host)) return "";
+        if (System.Net.IPAddress.TryParse(host, out _)) return host;
+        var parts = host.Split('.');
+        if (parts.Length <= 2) return host;
+        string sld = parts[parts.Length - 2], tld = parts[parts.Length - 1];
+        bool twoLevel = tld.Length == 2 && (sld == "co" || sld == "com" || sld == "net" || sld == "org" || sld == "gov" || sld == "edu" || sld == "ac" || sld == "msk" || sld == "spb");
+        int keep = twoLevel ? 3 : 2;
+        return string.Join(".", parts.Skip(Math.Max(0, parts.Length - keep)));
+    }
+    private void ToggleDpiForActiveHost(bool on)
+    {
+        try {
+            if (_dpi == null) { ShowParkToast("Обход DPI", "Локальный прокси не запустился на этом устройстве.", "warn", 4000); return; }
+            string host = "";
+            try { host = new Uri(ViewOf(_activeId)?.Source?.ToString() ?? "").Host.ToLowerInvariant(); } catch { }
+            if (string.IsNullOrEmpty(host)) { ShowParkToast("Обход DPI", "Сначала откройте сайт во вкладке.", "info", 3000); return; }
+            string site = SiteKey(host);
+            if (!on)
+            {
+                _dpi.BypassHosts.Remove(site);
+                SaveDpiSettings();
+                ShowParkToast("Обход DPI", $"Анализ пакетов снова включён для {site}.", "check", 3200);
+                _ = PushConnInfo();
+                return;
+            }
+            _dpi.BypassHosts.Add(site);
+            SaveDpiSettings();
+            ShowParkToast("Обход DPI", $"Исключение включено для {site}. Подбираю рабочую стратегию...", "info", 3200);
+            _ = ProbeAndPin(site);
+            _ = PushConnInfo();
+        } catch { }
+    }
+    private async Task ProbeAndPin(string host)
+    {
+        try {
+            if (_dpi == null) return;
+            var hello = DpiProxy.MinimalClientHello(host);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var found = await _dpi.ProbeAsync(host, 443, hello, cts.Token);
+            if (!string.IsNullOrEmpty(found))
+            {
+                _dpi.SetStrategy(host, found);
+                try {
+                    var lines = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var pair in (Store.Settings.DpiStrategyByHost ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                    { var i = pair.IndexOf('='); if (i > 0) lines[pair.Substring(0, i).Trim()] = pair.Substring(i + 1).Trim(); }
+                    lines[host] = found;
+                    Store.Settings.DpiStrategyByHost = string.Join("\n", lines.Select(kv => kv.Key + "=" + kv.Value));
+                    Store.SaveSettings();
+                } catch { }
+                ShowParkToast("Обход DPI", $"Работает стратегия {found} для {host}. Включена на всём домене.", "check", 4200);
+            }
+            else ShowParkToast("Обход DPI", $"Ни одна стратегия не получила ответ от {host}. Возможно, блокировка не по DPI.", "warn", 4500);
+            _ = PushConnInfo();
+        } catch { }
+    }
+
 
     private void OnUiMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
@@ -1112,6 +1274,8 @@ private void DragWindow()
                 case "notif-open": try { _host.BringToFront(); } catch { } UiJs("window.parkUI.toggleParkNotifDrawer && window.parkUI.toggleParkNotifDrawer(true);"); break;
                 case "addr-engine": { var v=(m.val??"").Trim(); foreach(var eng in SearchEngines){ if(eng.Url==v){ Store.Settings.SearchEngine=v; Store.SaveSettings(); ApplySearchHint(); break; } } PushAddrLeadFor(_activeId); RefreshMenuTab(); break; }
                 case "addr-info": PushAddrLeadFor(_activeId); break;
+                case "conn-info": PushConnInfo(); break;
+                case "dpi-toggle": { var on = m.on; ToggleDpiForActiveHost(on); break; }
                 case "notif-activate": ActivateNotification(m.id); break;
                 case "close": if (!string.IsNullOrEmpty(m.id)) CloseTab(m.id); break;
                 case "closeactive": if (!string.IsNullOrEmpty(_activeId)) CloseTab(_activeId); break;

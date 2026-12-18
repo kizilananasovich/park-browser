@@ -39,6 +39,12 @@ public sealed class ParkSettings {
  public bool DnsSec{get;set;}=false;
  public string DnsProvider{get;set;}="cloudflare";
  public string DnsCustom{get;set;}="";
+ // In-browser DPI bypass (local CONNECT proxy + TLS ClientHello desync).
+ // DpiBypassHosts: hosts excluded from packet analysis, one per line.
+ // DpiStrategyByHost: host=strategy pairs remembered after a successful probe.
+ public bool DpiEnabled{get;set;}=false;
+ public string DpiBypassHosts{get;set;}="";
+ public string DpiStrategyByHost{get;set;}="";
 }
 public static class Store
 {
