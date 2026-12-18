@@ -947,17 +947,25 @@ private void DragWindow()
     }
     private void ApplySearchHint() => UiJs($"window.parkUI.setSearchHint({J(SearchEngineName())});");
     // ---- Adaptive leading icon (address bar): search / globe / hidden ----
-    private static readonly (string Url, string Name)[] SearchEngines = new[] {
-        ("https://yandex.ru/search/?text={q}", "Яндекс"),
-        ("https://www.google.com/search?q={q}", "Google"),
-        ("https://www.bing.com/search?q={q}", "Bing"),
-        ("https://duckduckgo.com/?q={q}", "DuckDuckGo")
+    // Home is where Enter on an empty address bar lands for each engine.
+    private static readonly (string Url, string Name, string Home)[] SearchEngines = new[] {
+        ("https://yandex.ru/search/?text={q}", "Яндекс", "https://ya.ru/"),
+        ("https://www.google.com/search?q={q}", "Google", "https://www.google.com/"),
+        ("https://www.bing.com/search?q={q}", "Bing", "https://www.bing.com/"),
+        ("https://duckduckgo.com/?q={q}", "DuckDuckGo", "https://duckduckgo.com/")
     };
     private string CurrentEngineUrl()
     {
         var cur = (Store.Settings.SearchEngine ?? "").Trim();
         foreach (var e in SearchEngines) if (e.Url == cur) return cur;
         return SearchEngines[0].Url;
+    }
+    // Enter with an empty field opens the selected engine's own page.
+    private string CurrentEngineHome()
+    {
+        var cur = CurrentEngineUrl();
+        foreach (var e in SearchEngines) if (e.Url == cur) return e.Home;
+        return SearchEngines[0].Home;
     }
     private static string FmtMem(long bytes)
     {
@@ -1078,6 +1086,7 @@ private void DragWindow()
             {
                 case "newtab": _ = AddTabAsync("park://start"); break;
                 case "goto": if (!string.IsNullOrEmpty(m.text)) NavigateById(m.id, m.text); break;
+                case "goto-home": NavigateById(m.id, CurrentEngineHome()); break;
                 case "back": ViewOf(m.id)?.GoBack(); break;
                 case "fwd": ViewOf(m.id)?.GoForward(); break;
                 case "reload": { var v = ViewOf(m.id); if (v != null) { if (IsMenuTab(m.id)) ShowMenuPage(v); else if (IsLibraryTab(m.id)) ShowLibraryPage(v); else if (IsDownloadsTab(m.id)) ShowDownloadsPage(v); else if (IsHistoryTab(m.id)) ShowHistoryPage(v); else if (IsTimeMachineTab(m.id)) ShowTimeMachinePage(v); else if (IsStartTab(m.id)) ShowStartPage(v); else v.Reload(); } } break;

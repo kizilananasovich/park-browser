@@ -36,7 +36,18 @@ public class MainActivity extends Activity {
     static String dnsTemplateFor(String prov, String custom){ String c=custom==null?"":custom.trim(); String pr=prov==null?"cloudflare":prov.trim().toLowerCase(java.util.Locale.ROOT); if(pr.equals("yandex")) return "https://dns.yandex.ru/dns-query{?dns}"; if(pr.equals("google")) return "https://dns.google/dns-query{?dns}"; if(pr.equals("quad9")) return "https://dns.quad9.net/dns-query"; if(pr.equals("custom")) return c; return "https://chrome.cloudflare-dns.com/dns-query"; }
     String searchTpl = "https://yandex.ru/search/?text=%s";
     String searchEngineName(){ String t=searchTpl==null?"":searchTpl.toLowerCase(java.util.Locale.ROOT); if(t.contains("yandex"))return "Яндекс"; if(t.contains("google"))return "Google"; if(t.contains("bing"))return "Bing"; if(t.contains("duckduckgo"))return "DuckDuckGo"; return "Яндекс"; }
-    void applySearchHint(){ if(addr!=null) addr.setHint("Искать с помощью " + searchEngineName()); }
+    void applySearchHint(){
+        if(addr==null) return;
+        String base="Искать с помощью " + searchEngineName();
+        try{
+            // Enter hint on the empty field: opens the engine's own site (see engineHome()).
+            String tail="  ↵ чтобы открыть сайт поисковика";
+            android.text.SpannableString s=new android.text.SpannableString(base+tail);
+            s.setSpan(new android.text.style.ForegroundColorSpan(0xFF8A9A8B), base.length(), base.length()+tail.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new android.text.style.RelativeSizeSpan(0.85f), base.length(), base.length()+tail.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            addr.setHint(s);
+        }catch(Exception ignored){ addr.setHint(base); }
+    }
     String country = "RU";
     int fontScale = 100;
     volatile int blockedCount = 0;
@@ -191,7 +202,10 @@ public class MainActivity extends Activity {
         if(!in.contains(" ") && in.contains(".") && !in.contains(",")) return "https://"+in;
         try{ return searchTpl.replace("%s", Uri.encode(in)); }catch(Exception e){ return "https://yandex.ru/search/?text="+Uri.encode(in); }
     }
+    String engineHome(){ String t=searchTpl==null?"":searchTpl.toLowerCase(java.util.Locale.ROOT); if(t.contains("yandex"))return "https://ya.ru/"; if(t.contains("google"))return "https://www.google.com/"; if(t.contains("bing"))return "https://www.bing.com/"; if(t.contains("duckduckgo"))return "https://duckduckgo.com/"; return "https://ya.ru/"; }
     void navigate(String raw){
+        // Empty field + Enter opens the selected engine's own page.
+        if(raw!=null && raw.trim().isEmpty()){ isStart=false; web.loadUrl(engineHome()); hideKb(); return; }
         String u=normalize(raw);
         if(u.startsWith("park://start")){ loadStart(); return; }
         isStart=false; recordHistoryUrl(u); web.loadUrl(u);

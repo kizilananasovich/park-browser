@@ -184,6 +184,17 @@ body.edge-tr,body.edge-bl{cursor:nesw-resize}
   font-size:14.5px;font-family:inherit;user-select:text;
 }
 #addr::placeholder{color:var(--stone)}
+/* Enter hint inside the address bar: shown only while the field is empty and focused. */
+#addrHint{
+  display:none;align-items:center;gap:5px;flex:0 1 auto;min-width:0;white-space:nowrap;
+  font-size:11.5px;color:var(--stone);pointer-events:none;user-select:none;
+  padding-left:8px;border-left:1px solid var(--line);margin-right:4px;
+}
+#addrHint svg{flex:0 0 auto;opacity:.85}
+#addrHint .htxt{overflow:hidden;text-overflow:ellipsis}
+body.addr-empty-focus #addrHint{display:flex;animation:parkHintIn .22s ease}
+@keyframes parkHintIn{from{opacity:0;transform:translateX(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){body.addr-empty-focus #addrHint{animation:none}}
 #go{
   height:32px;padding:0 18px;border-radius:999px;border:none;cursor:pointer;flex:0 0 auto;
   background:var(--pine);color:var(--paper);font-size:13.5px;font-weight:600;font-family:inherit;
@@ -382,6 +393,7 @@ body.dark #parkNotifDrawer .ditem:hover{background:rgba(127,176,105,.12)}
   <div id="addrwrap">
     <button id="addrlead" type="button" data-mode="search" title="Поисковый движок" aria-label="Поисковый движок"><span class="ai ai-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.34-4.34"/></svg></span><span class="ai ai-globe"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span></button>
     <input id="addr" type="text" placeholder="Искать с помощью Яндекс" autocomplete="off" spellcheck="false">
+    <span id="addrHint" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></svg><span class="htxt">чтобы открыть сайт поисковика</span></span>
     <button id="go" class="hidden" tabindex="-1">Идти</button>
   </div>
   <button class="nbtn" id="fav" title="В закладки"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path id="favpath" d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8L3.5 9.7l5.9-.9Z" fill="none"/></svg></button>
@@ -755,6 +767,8 @@ function _isAddressText(v){
 function _refreshGo(){
   const go=$('go'); if(!go) return;
   const v=addr.value.trim();
+  // Enter hint: only while the field is focused and empty (then Enter opens the engine's site).
+  document.body.classList.toggle('addr-empty-focus', !v && document.activeElement===addr);
   // The button exists only while the user is actually working in the address bar:
   // visible only when the field is focused AND holds something to submit.
   // An unfocused field (including the current page's own URL) shows no button at all.
@@ -1283,16 +1297,17 @@ document.addEventListener('dblclick',e=>{
 $('winMin').onclick=()=>post({cmd:'win-min'});
 $('winMax').onclick=()=>post({cmd:'win-max'});
 $('winClose').onclick=()=>post({cmd:'win-close'});
-$('go').onclick=()=>{ const v=addr.value.trim(); if(v) post({cmd:'goto',id:activeId,text:v}); };
+// Empty field + Enter/Go opens the selected engine's own page (host decides which).
+function _submitAddr(){ const v=addr.value.trim(); post(v?{cmd:'goto',id:activeId,text:v}:{cmd:'goto-home',id:activeId}); }
+$('go').onclick=_submitAddr;
 addr.addEventListener('focus',_refreshGo);
 addr.addEventListener('blur',_refreshGo);
 addr.addEventListener('input',_refreshGo);
 addr.addEventListener('paste',()=>{ setTimeout(_refreshGo,0); });
 addr.addEventListener('change',_refreshGo);
 _refreshGo();
-addr.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); const v=addr.value.trim(); if(v) post({cmd:'goto',id:activeId,text:v}); } });
 addr.addEventListener('keydown',e=>{
-  if(e.key==='Enter'){ e.preventDefault(); const v=addr.value.trim(); if(v) post({cmd:'goto',id:activeId,text:v}); }
+  if(e.key==='Enter'){ e.preventDefault(); _submitAddr(); }
   if(e.key==='Escape'){ addr.blur(); }
 });
 document.addEventListener('keydown',e=>{
