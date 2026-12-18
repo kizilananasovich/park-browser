@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Text;
 
@@ -6,9 +7,22 @@ namespace ParkBrowserWin;
 
 // Local HTTP CONNECT proxy with TLS ClientHello desync strategies for bypassing DPI.
 // No decryption: bytes are relayed untouched, only the first client flight is reshaped.
+//
+// Honest scope (what a user-mode proxy can do, no driver / raw sockets):
+//  - segmentation and re-fragmentation of the ClientHello (split at chosen markers,
+//    multiple splits, TLS record re-chunking). These defeat DPI that only inspects
+//    one segment or one record.
+//  - NO out-of-order delivery: the kernel assigns TCP sequence numbers in send order,
+//    so sending half B before half A makes the server reassemble corrupt data. Zapret's
+//    "disorder" works because it injects forged packets with real sequence numbers via
+//    WinDivert - impossible from a browser process. Anything claiming otherwise here
+//    would silently break the site.
 public sealed class DpiProxy : IDisposable
 {
-    public static readonly string[] StrategyNames = { "split", "disorder", "splice", "byte-split", "split-host", "disorder-host", "oob", "record-split" };
+    // Ordered cheapest-first; ProbeAsync keeps the first one that completes a real handshake.
+    public static readonly string[] StrategyNames = {
+        "split", "split-host", "multisplit", "record-split", "record-triple", "byte-split"
+    };
 
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
@@ -131,56 +145,11 @@ public sealed class DpiProxy : IDisposable
     }
 
     // Build a minimal TLS 1.2/1.3 ClientHello with SNI for the given host.
-    // Enough for a real server to answer (ServerHello) so a probe can tell
-    // whether the desynced flight got through the DPI untouched.
-    public static byte[] MinimalClientHello(string host)
-    {
-        var sni = Encoding.ASCII.GetBytes(host ?? "");
-        var body = new List<byte>();
-        void U16(int v) { body.Add((byte)(v >> 8)); body.Add((byte)v); }
-        void Vec16(byte[] b) { U16(b.Length); body.AddRange(b); }
-        // legacy_version TLS 1.2
-        body.AddRange(new byte[] { 0x03, 0x03 });
-        // random
-        var rnd = new byte[32]; Random.Shared.NextBytes(rnd); body.AddRange(rnd);
-        // session id
-        body.Add(32); var sid = new byte[32]; Random.Shared.NextBytes(sid); body.AddRange(sid);
-        // cipher suites: TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, ECDHE_RSA_AES128_GCM_SHA256, ECDHE_ECDSA_AES128_GCM_SHA256
-        Vec16(new byte[] { 0x13, 0x01, 0x13, 0x02, 0xC0, 0x2F, 0xC0, 0x2B });
-        // compression
-        body.Add(1); body.Add(0);
-        // extensions
-        var ext = new List<byte>();
-        void Ext(int type, byte[] data) { ext.Add((byte)(type >> 8)); ext.Add((byte)type); ext.Add((byte)(data.Length >> 8)); ext.Add((byte)data.Length); ext.AddRange(data); }
-        // server_name
-        var snData = new List<byte>();
-        snData.Add((byte)(sni.Length + 3 >> 8)); snData.Add((byte)(sni.Length + 3));
-        snData.Add(0); snData.Add((byte)(sni.Length >> 8)); snData.Add((byte)sni.Length); snData.AddRange(sni);
-        Ext(0, snData.ToArray());
-        // supported_groups x25519, secp256r1
-        Ext(10, new byte[] { 0, 4, 0, 29, 0, 23 });
-        // ec_point_formats
-        Ext(11, new byte[] { 1, 0 });
-        // signature_algorithms
-        Ext(13, new byte[] { 0, 6, 4, 3, 8, 4, 4, 1 });
-        // supported_versions TLS1.3 + TLS1.2
-        Ext(43, new byte[] { 4, 3, 4, 3, 3 });
-        // key_share: x25519 group with dummy 32-byte share
-        var ks = new List<byte> { 0, 36, 0, 29, 0, 32 }; var share = new byte[32]; Random.Shared.NextBytes(share); ks.AddRange(share);
-        Ext(51, ks.ToArray());
-        // alpn http/1.1
-        Ext(16, new byte[] { 0, 12, 8, (byte)'h', (byte)'t', (byte)'t', (byte)'p', (byte)'/', (byte)'1', (byte)'.', (byte)'1' });
-        U16(ext.Count); body.AddRange(ext);
-        var hs = new List<byte> { 0x01 };
-        int blen = body.Count; hs.Add((byte)(blen >> 16)); hs.Add((byte)(blen >> 8)); hs.Add((byte)blen); hs.AddRange(body);
-        var rec = new List<byte> { 0x16, 0x03, 0x01 };
-        int hlen = hs.Count; rec.Add((byte)(hlen >> 8)); rec.Add((byte)hlen); rec.AddRange(hs);
-        return rec.ToArray();
-    }
-
-    // Try each strategy against this host: connect, send the ClientHello desynced,
-    // wait for any server bytes (ServerHello means the handshake reached it).
-    public async Task<string?> ProbeAsync(string host, int port, byte[] clientHello, CancellationToken ct)
+    // Try each strategy against this host and keep the first that completes a REAL
+    // TLS handshake (certificate received). A bare server byte is not enough: DPI or the
+    // server itself can answer a corrupt flight with an alert, which used to be counted
+    // as success while the site stayed broken.
+    public async Task<string?> ProbeAsync(string host, int port, CancellationToken ct)
     {
         foreach (var strat in StrategyNames)
         {
@@ -192,18 +161,15 @@ public sealed class DpiProxy : IDisposable
                 if (await Task.WhenAny(conn, Task.Delay(5000, ct)) != conn) continue;
                 await conn;
                 tcp.NoDelay = true;
-                var s = tcp.GetStream();
-                await SendDesyncedAsync(s, clientHello, strat);
-                var buf = new byte[1024];
-                var readTask = s.ReadAsync(buf, ct).AsTask();
-                if (await Task.WhenAny(readTask, Task.Delay(4000, ct)) == readTask)
+                // Wrap the socket so SslStream's own ClientHello is what gets reshaped:
+                // the handshake then proves the strategy works with a genuine hello.
+                using var ds = new DesyncStream(tcp.GetStream(), strat);
+                using var ssl = new SslStream(ds, false, (_, _, _, _) => true);
+                var auth = ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = host }, ct);
+                if (await Task.WhenAny(auth, Task.Delay(6000, ct)) == auth && !auth.IsFaulted)
                 {
-                    int rn = await readTask;
-                    if (rn > 0)
-                    {
-                        Log?.Invoke($"{strat}: ответ от {host}");
-                        return strat;
-                    }
+                    Log?.Invoke($"{strat}: рукопожатие с {host} завершено");
+                    return strat;
                 }
             }
             catch { }
@@ -229,70 +195,37 @@ public sealed class DpiProxy : IDisposable
     private async Task SendDesyncedAsync(NetworkStream up, byte[] data, string strategy)
     {
         int sniStart = FindSni(data, out int sniEnd);
-        int cut = sniStart >= 0 ? Math.Min(sniEnd, sniStart + Math.Max(1, (sniEnd - sniStart) / 2)) : Math.Min(data.Length - 1, 5);
+        int mid = sniStart >= 0 ? sniStart + Math.Max(1, (sniEnd - sniStart) / 2) : Math.Min(data.Length - 1, 5);
         switch (strategy)
         {
             case "split":
-                await up.WriteAsync(data.AsMemory(0, cut));
-                await Task.Delay(25);
-                await up.WriteAsync(data.AsMemory(cut));
+                await WriteChunksAsync(up, data, new[] { mid });
                 break;
-            case "disorder":
-                await up.WriteAsync(data.AsMemory(cut));
-                await Task.Delay(15);
-                await up.WriteAsync(data.AsMemory(0, cut));
+            case "split-host":
+                // Cut exactly where the host name starts: DPI keying on SNI never sees it whole.
+                await WriteChunksAsync(up, data, new[] { sniStart > 0 ? sniStart : mid });
                 break;
-            case "splice":
-                await up.WriteAsync(data.AsMemory(0, Math.Max(1, cut - 1)));
-                await Task.Delay(20);
-                await up.WriteAsync(data.AsMemory(Math.Max(1, cut - 1), 1));
-                await Task.Delay(20);
-                await up.WriteAsync(data.AsMemory(Math.Max(1, cut)));
+            case "multisplit":
+                // Zapret's multisplit: several cuts across the hello, all in order.
+                await WriteChunksAsync(up, data, sniStart > 0
+                    ? new[] { 1, sniStart, sniEnd > 0 ? sniEnd : mid }
+                    : new[] { 1, mid });
                 break;
             case "byte-split":
-                for (int i = 0; i < Math.Min(data.Length, cut + 3); i++)
+                for (int i = 0; i < Math.Min(data.Length, mid + 3); i++)
                 {
                     await up.WriteAsync(data.AsMemory(i, 1));
                     await Task.Delay(4);
                 }
-                if (cut + 3 < data.Length) await up.WriteAsync(data.AsMemory(cut + 3));
-                break;
-            case "split-host":
-                // Cut exactly where the host name starts: DPI that keys on SNI never sees it whole.
-                if (sniStart > 0)
-                {
-                    await up.WriteAsync(data.AsMemory(0, sniStart));
-                    await Task.Delay(25);
-                    await up.WriteAsync(data.AsMemory(sniStart));
-                }
-                else await up.WriteAsync(data);
-                break;
-            case "disorder-host":
-                if (sniStart > 0)
-                {
-                    await up.WriteAsync(data.AsMemory(sniStart));
-                    await Task.Delay(15);
-                    await up.WriteAsync(data.AsMemory(0, sniStart));
-                }
-                else await up.WriteAsync(data);
-                break;
-            case "oob":
-                // Urgent-data trick: a dummy OOB byte between the halves makes some DPIs
-                // lose track of the stream while the peer discards the urgent byte.
-                await up.WriteAsync(data.AsMemory(0, cut));
-                try { up.Socket.Send(new byte[] { 0 }, 0, 1, SocketFlags.OutOfBand); } catch { }
-                await Task.Delay(15);
-                await up.WriteAsync(data.AsMemory(cut));
+                if (mid + 3 < data.Length) await up.WriteAsync(data.AsMemory(mid + 3));
                 break;
             case "record-split":
                 // Re-fragment the ClientHello into two TLS records: DPI that only parses
                 // the first record sees a truncated hello without the full SNI.
-                var refrag = RefragmentRecords(data, cut);
-                if (refrag == null) { await up.WriteAsync(data); break; }
-                int firstRec = 5 + ((refrag[3] << 8) | refrag[4]);
-                await up.WriteAsync(refrag.AsMemory(0, Math.Min(firstRec, refrag.Length)));
-                await Task.Delay(20);
-                if (firstRec < refrag.Length) await up.WriteAsync(refrag.AsMemory(firstRec));
+                await WriteRecordsAsync(up, data, new[] { mid });
+                break;
+            case "record-triple":
+                await WriteRecordsAsync(up, data, sniStart > 0 ? new[] { 1, sniStart } : new[] { 1, mid });
                 break;
             default:
                 await up.WriteAsync(data);
@@ -300,9 +233,37 @@ public sealed class DpiProxy : IDisposable
         }
     }
 
-    // Split the first TLS record carrying the ClientHello into two records at `cut`.
-    // Record framing is legal to re-chunk: the server reassembles handshake bytes.
-    private static byte[]? RefragmentRecords(byte[] d, int cut)
+    // Write the buffer as consecutive chunks cut at `cuts` (sorted, clamped), pausing
+    // between them so the peer receives them as separate TCP segments.
+    private static async Task WriteChunksAsync(NetworkStream up, byte[] data, int[] cuts)
+    {
+        int prev = 0;
+        foreach (var raw in cuts.Select(c => Math.Clamp(c, 1, data.Length - 1)).Distinct().OrderBy(c => c))
+        {
+            if (raw <= prev) continue;
+            await up.WriteAsync(data.AsMemory(prev, raw - prev));
+            await Task.Delay(20);
+            prev = raw;
+        }
+        if (prev < data.Length) await up.WriteAsync(data.AsMemory(prev));
+    }
+
+    // Re-chunk the first handshake record at `cuts`, writing each piece as its own
+    // TLS record with a pause. Record framing is legal to re-chunk: the server
+    // reassembles handshake bytes across records.
+    private static async Task WriteRecordsAsync(NetworkStream up, byte[] d, int[] cuts)
+    {
+        var pieces = RefragmentRecords(d, cuts);
+        if (pieces == null || pieces.Count == 0) { await up.WriteAsync(d); return; }
+        foreach (var rec in pieces)
+        {
+            await up.WriteAsync(rec);
+            await Task.Delay(20);
+        }
+    }
+
+    // Split the first TLS record carrying the ClientHello into one record per chunk.
+    private static List<byte[]>? RefragmentRecords(byte[] d, int[] cuts)
     {
         try
         {
@@ -311,23 +272,29 @@ public sealed class DpiProxy : IDisposable
             int end = Math.Min(d.Length, 5 + recLen);
             if (end <= 5) return null;
             var hs = d.AsSpan(5, end - 5).ToArray();
-            int c = Math.Clamp(cut - 5, 1, hs.Length - 1);
-            var outp = new List<byte>(d.Length + 5);
-            void Rec(ReadOnlySpan<byte> payload)
+            var bounds = new List<int> { 0 };
+            foreach (var raw in cuts.Select(c => Math.Clamp(c - 5, 1, hs.Length - 1)).Distinct().OrderBy(c => c))
+                if (raw > bounds[^1]) bounds.Add(raw);
+            bounds.Add(hs.Length);
+            var outp = new List<byte[]>();
+            for (int i = 0; i < bounds.Count - 1; i++)
             {
-                outp.Add(0x16); outp.Add(0x03); outp.Add(0x01);
-                outp.Add((byte)(payload.Length >> 8)); outp.Add((byte)payload.Length);
-                outp.AddRange(payload.ToArray());
+                int len = bounds[i + 1] - bounds[i];
+                var rec = new byte[5 + len];
+                rec[0] = 0x16; rec[1] = 0x03; rec[2] = 0x01;
+                rec[3] = (byte)(len >> 8); rec[4] = (byte)len;
+                Array.Copy(hs, bounds[i], rec, 5, len);
+                outp.Add(rec);
             }
-            Rec(hs.AsSpan(0, c));
-            Rec(hs.AsSpan(c));
-            if (end < d.Length) outp.AddRange(d.Skip(end));
-            return outp.ToArray();
+            if (end < d.Length) outp.Add(d.Skip(end).ToArray());
+            return outp;
         }
         catch { return null; }
     }
 
     private static bool IsTlsHandshake(byte[] b) => b.Length > 5 && b[0] == 0x16 && b[1] == 0x03;
+
+    public static int FindSniStatic(byte[] d, out int sniEnd) => FindSni(d, out sniEnd);
 
     // Locate the SNI host name inside a TLS ClientHello (extensions block, server_name).
     private static int FindSni(byte[] d, out int sniEnd)
@@ -427,4 +394,67 @@ public sealed class DpiProxy : IDisposable
         try { _listener.Stop(); } catch { }
         _cts.Dispose();
     }
+}
+
+// Stream wrapper used by the probe: every write passes through untouched except the
+// first TLS handshake record, which is segmented according to the strategy. Reads go
+// straight to the socket. Lets SslStream produce a genuine ClientHello while we control
+// how it hits the wire.
+internal sealed class DesyncStream : Stream
+{
+    private readonly NetworkStream _inner;
+    private readonly string _strategy;
+    private bool _first = true;
+
+    public DesyncStream(NetworkStream inner, string strategy) { _inner = inner; _strategy = strategy; }
+
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default)
+    {
+        if (_first && buffer.Length > 5 && buffer.Span[0] == 0x16)
+        {
+            _first = false;
+            var data = buffer.ToArray();
+            int sniStart = DpiProxy.FindSniStatic(data, out int sniEnd);
+            int mid = sniStart >= 0 ? sniStart + Math.Max(1, (sniEnd - sniStart) / 2) : Math.Min(data.Length - 1, 5);
+            var cuts = _strategy switch
+            {
+                "split" => new[] { mid },
+                "split-host" => new[] { sniStart > 0 ? sniStart : mid },
+                "multisplit" => sniStart > 0 ? new[] { 1, sniStart, sniEnd } : new[] { 1, mid },
+                "record-split" or "record-triple" => new[] { _strategy == "record-triple" && sniStart > 0 ? sniStart : mid },
+                _ => new[] { mid }
+            };
+            int prev = 0;
+            foreach (var raw in cuts.Select(c => Math.Clamp(c, 1, data.Length - 1)).Distinct().OrderBy(c => c))
+            {
+                if (raw <= prev) continue;
+                await _inner.WriteAsync(data.AsMemory(prev, raw - prev), ct);
+                await Task.Delay(15, ct);
+                prev = raw;
+            }
+            if (prev < data.Length) await _inner.WriteAsync(data.AsMemory(prev), ct);
+            return;
+        }
+        _first = false;
+        await _inner.WriteAsync(buffer, ct);
+    }
+
+    public override void Write(byte[] buffer, int offset, int count)
+        => WriteAsync(new ReadOnlyMemory<byte>(buffer, offset, count)).AsTask().GetAwaiter().GetResult();
+
+    public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct)
+        => WriteAsync(new ReadOnlyMemory<byte>(buffer, offset, count), ct).AsTask();
+
+    public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => _inner.ReadAsync(buffer, offset, count, ct);
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => _inner.ReadAsync(buffer, ct);
+    public override bool CanRead => true;
+    public override bool CanWrite => true;
+    public override bool CanSeek => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override void Flush() => _inner.Flush();
+    public override Task FlushAsync(CancellationToken ct) => _inner.FlushAsync(ct);
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
 }

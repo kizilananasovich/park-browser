@@ -1196,9 +1196,8 @@ private void DragWindow()
     {
         try {
             if (_dpi == null) return;
-            var hello = DpiProxy.MinimalClientHello(host);
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var found = await _dpi.ProbeAsync(host, 443, hello, cts.Token);
+            var found = await _dpi.ProbeAsync(host, 443, cts.Token);
             if (!string.IsNullOrEmpty(found))
             {
                 _dpi.SetStrategy(host, found);
