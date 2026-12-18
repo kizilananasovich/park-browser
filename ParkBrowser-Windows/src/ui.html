@@ -223,7 +223,13 @@ body.dark #go{background:var(--leaf);color:#16251A}
   font-size:12px;color:var(--stone);background:var(--mist);border-top:1px solid var(--line);
   min-height:26px;
 }
-#statusbar .dot{width:7px;height:7px;border-radius:50%;background:var(--leaf);flex:0 0 auto;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease}
+#statusbar .dot{
+  width:7px;height:7px;border-radius:50%;background:var(--leaf);flex:0 0 auto;cursor:pointer;
+  /* Invisible hit area: a 7px dot is too small to click, and the caption-zone hole
+     below matches this padding box. */
+  padding:6px;box-sizing:content-box;background-clip:content-box;
+  transition:transform .15s ease,box-shadow .15s ease;
+}
 #statusbar .dot:hover{transform:scale(1.35);box-shadow:0 0 0 3px rgba(127,176,105,.22)}
 #statusbar .dot.on{background:#E0A800;box-shadow:0 0 0 2px rgba(224,168,0,.25)}
 /* Connection info popup (opens from the status dot) */
@@ -1150,7 +1156,7 @@ function _collectCaptionZones(){
   spots.forEach(function(bar){
    if(!bar) return;
    const br=bar.getBoundingClientRect();
-   const els=bar.querySelectorAll('button,input,textarea,select,a,.tab,.fcard,.foldwrap,#brand,.brand,#addrwrap,#winbtns,#media,.park-card');
+   const els=bar.querySelectorAll('button,input,textarea,select,a,.tab,.fcard,.foldwrap,#brand,.brand,#addrwrap,#winbtns,#media,.park-card,#statusbar .dot');
    const holes=[];
    els.forEach(function(el){ try{ const r=el.getBoundingClientRect(); if(r.width>0&&r.height>0) holes.push({x0:(r.left-br.left)*_dpr,x1:(r.right-br.left)*_dpr,y0:(r.top-br.top)*_dpr,y1:(r.bottom-br.top)*_dpr}); }catch(e){} });
    const yEdges=[0,br.height*_dpr];
