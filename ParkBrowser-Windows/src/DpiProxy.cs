@@ -8,7 +8,7 @@ namespace ParkBrowserWin;
 // No decryption: bytes are relayed untouched, only the first client flight is reshaped.
 public sealed class DpiProxy : IDisposable
 {
-    public static readonly string[] StrategyNames = { "split", "disorder", "splice", "byte-split" };
+    public static readonly string[] StrategyNames = { "split", "disorder", "splice", "byte-split", "split-host", "disorder-host", "oob", "record-split" };
 
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
@@ -257,10 +257,74 @@ public sealed class DpiProxy : IDisposable
                 }
                 if (cut + 3 < data.Length) await up.WriteAsync(data.AsMemory(cut + 3));
                 break;
+            case "split-host":
+                // Cut exactly where the host name starts: DPI that keys on SNI never sees it whole.
+                if (sniStart > 0)
+                {
+                    await up.WriteAsync(data.AsMemory(0, sniStart));
+                    await Task.Delay(25);
+                    await up.WriteAsync(data.AsMemory(sniStart));
+                }
+                else await up.WriteAsync(data);
+                break;
+            case "disorder-host":
+                if (sniStart > 0)
+                {
+                    await up.WriteAsync(data.AsMemory(sniStart));
+                    await Task.Delay(15);
+                    await up.WriteAsync(data.AsMemory(0, sniStart));
+                }
+                else await up.WriteAsync(data);
+                break;
+            case "oob":
+                // Urgent-data trick: a dummy OOB byte between the halves makes some DPIs
+                // lose track of the stream while the peer discards the urgent byte.
+                await up.WriteAsync(data.AsMemory(0, cut));
+                try { up.Socket.Send(new byte[] { 0 }, 0, 1, SocketFlags.OutOfBand); } catch { }
+                await Task.Delay(15);
+                await up.WriteAsync(data.AsMemory(cut));
+                break;
+            case "record-split":
+                // Re-fragment the ClientHello into two TLS records: DPI that only parses
+                // the first record sees a truncated hello without the full SNI.
+                var refrag = RefragmentRecords(data, cut);
+                if (refrag == null) { await up.WriteAsync(data); break; }
+                int firstRec = 5 + ((refrag[3] << 8) | refrag[4]);
+                await up.WriteAsync(refrag.AsMemory(0, Math.Min(firstRec, refrag.Length)));
+                await Task.Delay(20);
+                if (firstRec < refrag.Length) await up.WriteAsync(refrag.AsMemory(firstRec));
+                break;
             default:
                 await up.WriteAsync(data);
                 break;
         }
+    }
+
+    // Split the first TLS record carrying the ClientHello into two records at `cut`.
+    // Record framing is legal to re-chunk: the server reassembles handshake bytes.
+    private static byte[]? RefragmentRecords(byte[] d, int cut)
+    {
+        try
+        {
+            if (d.Length < 6 || d[0] != 0x16) return null;
+            int recLen = (d[3] << 8) | d[4];
+            int end = Math.Min(d.Length, 5 + recLen);
+            if (end <= 5) return null;
+            var hs = d.AsSpan(5, end - 5).ToArray();
+            int c = Math.Clamp(cut - 5, 1, hs.Length - 1);
+            var outp = new List<byte>(d.Length + 5);
+            void Rec(ReadOnlySpan<byte> payload)
+            {
+                outp.Add(0x16); outp.Add(0x03); outp.Add(0x01);
+                outp.Add((byte)(payload.Length >> 8)); outp.Add((byte)payload.Length);
+                outp.AddRange(payload.ToArray());
+            }
+            Rec(hs.AsSpan(0, c));
+            Rec(hs.AsSpan(c));
+            if (end < d.Length) outp.AddRange(d.Skip(end));
+            return outp.ToArray();
+        }
+        catch { return null; }
     }
 
     private static bool IsTlsHandshake(byte[] b) => b.Length > 5 && b[0] == 0x16 && b[1] == 0x03;
