@@ -442,8 +442,8 @@ body.dark #parkNotifDrawer .ditem:hover{background:rgba(127,176,105,.12)}
 <div id="connPop" role="dialog" aria-hidden="true" aria-label="Информация о соединении">
   <div class="cp-head"><span class="cp-dot"></span><b>Соединение</b><button class="cp-x" id="connClose" title="Закрыть">×</button></div>
   <div class="cp-rows" id="connRows"></div>
-  <div class="cp-toggle">
-    <div class="cp-tx"><b>Исключить анализ пакетов</b><span>Обход DPI для всего домена этой страницы</span></div>
+  <div class="cp-toggle" id="connDpiRow">
+    <div class="cp-tx"><b>Исключить анализ пакетов</b><span id="connDpiNote">Обход DPI для всего домена этой страницы</span></div>
     <label class="switch"><input type="checkbox" id="connDpiToggle"><span class="tr"></span><span class="th"></span></label>
   </div>
 </div>
@@ -935,6 +935,10 @@ function _renderConnRows(){
     connToggle.disabled=!i.canBypass;
     connToggle.closest('.cp-toggle').style.opacity=i.canBypass?'1':'.55';
   }
+  const note=$('connDpiNote');
+  if(note) note.textContent = i.excluded
+    ? 'Сайт доступен в РФ, обход не нужен'
+    : 'Обход DPI для всего домена этой страницы';
   if(connDot) connDot.classList.toggle('on', !!i.bypass);
 }
 function showConnInfo(info){ _connInfo=info||{}; _renderConnRows(); if(connPop && !connPop.classList.contains('show')) openConnPop(true); }

@@ -1118,19 +1118,23 @@ private void DragWindow()
                 } catch { }
             }
             bool doh = Store.Settings.DnsSec;
+            bool excluded = DpiProxy.IsExcluded(host);
             bool dpiOn = _dpiAvailable && _dpi != null && !string.IsNullOrEmpty(host) && _dpi.MatchesBypass(host);
             string strat = (_dpi != null && !string.IsNullOrEmpty(host)) ? (_dpi.StrategyFor(host) ?? "") : "";
+            if (excluded) strat = "";
             var payload = new {
                 host = host,
                 ip = ip,
                 scheme = TryScheme(src),
                 secure = st != null ? ConnectionTextFor(src, st) : "",
                 proxy = _dpiAvailable ? $"локальный прокси 127.0.0.1:{DpiProxyPort}" : "не активен",
-                dpi = dpiOn ? (string.IsNullOrEmpty(strat) ? "включён (авто-стратегия)" : "включён: " + strat) : "выключен",
+                dpi = excluded ? "не нужен: сайт доступен в РФ"
+                    : dpiOn ? (string.IsNullOrEmpty(strat) ? "включён (авто-стратегия)" : "включён: " + strat) : "выключен",
+                excluded = excluded,
                 vpn = HasVpnAdapter() ? "найден сетевой адаптер VPN" : "VPN не обнаружен",
                 doh = doh ? "DNS-over-HTTPS" : "системный DNS",
-                bypass = dpiOn,
-                canBypass = _dpiAvailable && !string.IsNullOrEmpty(host)
+                bypass = dpiOn && !excluded,
+                canBypass = _dpiAvailable && !string.IsNullOrEmpty(host) && !excluded
             };
             UiJs($"window.parkUI.showConnInfo({JsonSerializer.Serialize(payload)});");
         } catch { }
@@ -1177,6 +1181,12 @@ private void DragWindow()
             try { host = new Uri(ViewOf(_activeId)?.Source?.ToString() ?? "").Host.ToLowerInvariant(); } catch { }
             if (string.IsNullOrEmpty(host)) { ShowParkToast("Обход DPI", "Сначала откройте сайт во вкладке.", "info", 3000); return; }
             string site = SiteKey(host);
+            if (DpiProxy.IsExcluded(site))
+            {
+                ShowParkToast("Обход DPI", $"{site} доступен в РФ без обхода, он в списке исключений.", "info", 3600);
+                _ = PushConnInfo();
+                return;
+            }
             if (!on)
             {
                 _dpi.BypassHosts.Remove(site);

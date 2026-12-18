@@ -24,6 +24,19 @@ public sealed class DpiProxy : IDisposable
         "split", "split-host", "multisplit", "record-split", "record-triple", "byte-split"
     };
 
+    // Sites that answer normally inside Russia, so reshaping their traffic buys nothing
+    // and only risks breaking a working site. Matched by domain suffix.
+    public static readonly string[] BuiltInExcluded = {
+        "yandex.ru", "ya.ru", "yandex.com", "yastatic.net",
+        "vk.com", "vk.ru", "vkvideo.ru", "userapi.com",
+        "ok.ru", "mail.ru", "max.ru",
+        "ozon.ru", "wildberries.ru", "wb.ru", "avito.ru",
+        "sberbank.ru", "sber.ru", "alfabank.ru", "tinkoff.ru", "tbank.ru", "vtb.ru", "gazprombank.ru",
+        "gosuslugi.ru", "mos.ru", "nalog.gov.ru", "nalog.ru",
+        "rutube.ru", "dzen.ru", "kinopoisk.ru", "ivi.ru", "2gis.ru",
+        "habr.com", "github.com"
+    };
+
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
     // host -> strategy; null value means tried and nothing worked.
@@ -93,7 +106,9 @@ public sealed class DpiProxy : IDisposable
 
                 string? strategy = null;
                 bool bypass;
-                bypass = MatchesBypass(host);
+                // Whitelisted Russian sites keep their traffic untouched even if a
+                // bypass entry was saved for them earlier.
+                bypass = MatchesBypass(host) && !IsExcluded(host);
                 strategy = StrategyFor(host);
 
                 // First client flight carries the TLS ClientHello when it is HTTPS.
@@ -344,6 +359,16 @@ public sealed class DpiProxy : IDisposable
         int c = authority.LastIndexOf(':');
         if (c > 0) { host = authority.Substring(0, c); int.TryParse(authority.Substring(c + 1), out port); if (port <= 0) port = 443; }
         host = host.Trim('[', ']');
+    }
+
+    // True for the built-in whitelist of sites reachable in Russia without a bypass.
+    public static bool IsExcluded(string host)
+    {
+        host = (host ?? "").Trim().ToLowerInvariant().TrimEnd('.');
+        if (host.Length == 0) return false;
+        foreach (var h in BuiltInExcluded)
+            if (host == h || host.EndsWith("." + h)) return true;
+        return false;
     }
 
     public bool MatchesBypass(string host)
